@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>FlyMind · ff-1 vs moe-1 results</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600;7..72,700&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root { --slide:#F3F5F8; --surface:#FFFFFF; --ink:#1D2430; --muted:#5B6575; --rule:#D9DEE6;
+          --hema:#4A3B8F; --eosin:#C9447A; --good:#2E7D5B; --base:#8A93A3;
+          --hema-soft:#E7E3F6; --eosin-soft:#F8E3EC; --good-soft:#E0F1E8; color-scheme: light; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+    --slide:#12141A; --surface:#1A1D25; --ink:#E7E9EF; --muted:#A2A9B7; --rule:#2C313D;
+    --hema:#A99BF2; --eosin:#F08AB4; --good:#6FCF9E; --base:#7D8697;
+    --hema-soft:#262140; --eosin-soft:#3A1F2B; --good-soft:#193326; color-scheme: dark; } }
+  :root[data-theme="dark"] { --slide:#12141A; --surface:#1A1D25; --ink:#E7E9EF; --muted:#A2A9B7; --rule:#2C313D;
+    --hema:#A99BF2; --eosin:#F08AB4; --good:#6FCF9E; --base:#7D8697;
+    --hema-soft:#262140; --eosin-soft:#3A1F2B; --good-soft:#193326; color-scheme: dark; }
+  :root { box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px); }
+  *,*::before,*::after { box-sizing:inherit; }
+  html { scroll-padding-top:env(safe-area-inset-top,0px); }
+  body { margin:0; background:var(--slide); color:var(--ink); font-family:"Literata",Georgia,serif; font-size:17px; line-height:1.65; font-variant-numeric:tabular-nums; }
+  main { max-width:860px; margin:0 auto; padding:56px 24px 80px; }
+  h1,h2,h3,.sans { font-family:"Instrument Sans","Segoe UI",system-ui,sans-serif; }
+  h1 { font-size:2.35rem; line-height:1.15; margin:0 0 14px; font-weight:600; letter-spacing:-0.01em; }
+  h2 { font-size:1.4rem; margin:60px 0 12px; font-weight:600; }
+  h3 { font-size:1.05rem; margin:26px 0 8px; font-weight:600; }
+  p { margin:0 0 14px; max-width:70ch; }
+  .lede { font-size:1.12rem; color:var(--muted); max-width:66ch; }
+  .meta { font-family:"Instrument Sans",system-ui,sans-serif; font-size:0.9rem; color:var(--muted); margin-bottom:30px; }
+  .verdict { margin:30px 0 8px; padding:26px 28px; background:var(--surface); border-left:6px solid var(--hema); border-radius:4px 14px 14px 4px; }
+  .verdict .answer { font-family:"Instrument Sans",system-ui,sans-serif; font-size:1.5rem; font-weight:600; margin:0 0 12px; color:var(--hema); line-height:1.3; }
+  .verdict ul { margin:0; padding-left:1.1em; } .verdict li { margin:7px 0; max-width:70ch; }
+  .ok { color:var(--good); font-weight:600; } .no { color:var(--eosin); font-weight:600; } .mid { color:var(--hema); font-weight:600; }
+  figure { margin:22px 0 8px; background:var(--surface); border-radius:10px; padding:18px 18px 10px; }
+  figcaption { font-family:"Instrument Sans",system-ui,sans-serif; font-size:0.88rem; color:var(--muted); padding:6px 4px; }
+  svg text { font-family:"Instrument Sans",system-ui,sans-serif; fill:var(--muted); }
+  .chart { width:100%; height:auto; display:block; }
+  .legend { display:flex; flex-wrap:wrap; gap:16px; font-family:"Instrument Sans",system-ui,sans-serif; font-size:0.86rem; color:var(--muted); padding:0 4px 6px; }
+  .legend i { display:inline-block; width:22px; height:4px; border-radius:2px; vertical-align:middle; margin-right:6px; }
+  .table-wrap { overflow-x:auto; margin:14px 0 6px; background:var(--surface); border-radius:10px; }
+  table { border-collapse:collapse; width:100%; font-family:"Instrument Sans",system-ui,sans-serif; font-size:0.92rem; }
+  th,td { text-align:left; padding:10px 13px; border-bottom:1px solid var(--rule); vertical-align:top; white-space:nowrap; }
+  td.wrap, th.wrap { white-space:normal; }
+  th { font-weight:600; color:var(--muted); } tr:last-child td { border-bottom:none; }
+  td.num, th.num { text-align:right; }
+  td.best { font-weight:600; color:var(--good); }
+  tr.sep td { border-top:2px solid var(--rule); }
+  .hindi { font-family:"Nirmala UI","Noto Sans Devanagari","Mangal",sans-serif; }
+  .tag { display:inline-block; padding:1px 8px; border-radius:99px; font-size:0.8rem; }
+  .tag.real { background:var(--hema-soft); color:var(--hema); } .tag.shuf { background:var(--eosin-soft); color:var(--eosin); } .tag.base { background:var(--rule); color:var(--muted); }
+  .duel { display:grid; grid-template-columns:1fr 1fr; gap:1px; background:var(--rule); border-radius:10px; overflow:hidden; margin:14px 0; }
+  .duel > div { background:var(--surface); padding:16px 18px; }
+  .duel h3 { margin:0 0 6px; } .duel dl { margin:0; display:grid; grid-template-columns:auto auto; gap:4px 14px; font-family:"Instrument Sans",system-ui,sans-serif; font-size:0.92rem; }
+  .duel dt { color:var(--muted); } .duel dd { margin:0; text-align:right; font-weight:600; }
+  .note { background:var(--eosin-soft); border-radius:8px; padding:12px 16px; margin:14px 0; font-size:0.96rem; }
+  .sample { background:var(--surface); border-radius:8px; padding:14px 18px; margin:10px 0; }
+  .sample .prompt { font-family:"Instrument Sans",system-ui,sans-serif; font-weight:600; font-size:0.92rem; margin-bottom:6px; }
+  .sample .who { font-family:"Instrument Sans",system-ui,sans-serif; font-size:0.8rem; color:var(--muted); }
+  .sample .out { color:var(--muted); margin-bottom:6px; }
+  ol li, ul.plain li { margin:7px 0; max-width:70ch; }
+  code { font-family:ui-monospace,"Cascadia Code",Consolas,monospace; font-size:0.88em; background:var(--hema-soft); padding:1px 5px; border-radius:4px; }
+  .theme { position:absolute; top:calc(16px + env(safe-area-inset-top,0px)); right:16px; font-family:"Instrument Sans",system-ui,sans-serif;
+           background:var(--surface); color:var(--ink); border:1px solid var(--rule); border-radius:99px; padding:6px 12px; cursor:pointer; font-size:0.85rem; }
+  .theme:focus-visible { outline:2px solid var(--hema); outline-offset:2px; }
+  footer { margin-top:60px; font-family:"Instrument Sans",system-ui,sans-serif; font-size:0.85rem; color:var(--muted); }
+  @media (max-width:600px) { h1 { font-size:1.8rem; } main { padding-top:64px; } body { font-size:16px; } .duel { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<button class="theme" id="themeBtn" type="button" aria-label="Switch light or dark theme">Switch theme</button>
+<main>
+  <h1>Do fly brains learn language? First results</h1>
+  <p class="lede">Two architectures built on one complete male fruit-fly brain (166,700 neurons, 6,242,085 real connections), each pretrained on 50 million tokens and checked against randomly rewired copies and two conventional networks.</p>
+  <p class="meta">Runs <code>ff-1</code> (feed-forward neurons) and <code>moe-1</code> (mixture of expert brains), one H100 each, with controls <code>_shuffled</code>, <code>_seed2</code>, <code>transformer</code> and <code>gru</code>.</p>
+
+  <section class="verdict" aria-labelledby="v">
+    <p class="answer" id="v">Both fly-brain models learn steadily. Neither beats the conventional networks, and the evidence that real fly wiring helps is a hint, not yet proof.</p>
+    <ul>
+      <li><span class="ok">Training works for both.</span> Training loss fell from 11.9 to about 5 and was still falling at the end; held-out perplexity improved at every check.</li>
+      <li><span class="ok">Feed-forward beats mixture of experts.</span> <code>ff-1</code> is better on every measure and twice as fast (3,571 vs 1,873 tokens/s).</li>
+      <li><span class="mid">Real wiring is slightly ahead for ff.</span> Across two seeds, real wiring beat shuffled wiring on 9 of 10 comparisons, but by less than the difference between the two seeds. For moe it is 6 of 10, no better than chance.</li>
+      <li><span class="no">Conventional networks are clearly better.</span> The GRU reaches half the perplexity of the best fly model (472 vs 949 on FineWeb), the first non-zero question-answering F1 (5.1%), and trains 2–5× faster.</li>
+      <li><span class="no">No model answers questions yet.</span> Exact match is 0 everywhere; only the GRU gets partial F1.</li>
+    </ul>
+  </section>
+
+  <h2>ff-1 and moe-1 side by side</h2>
+  <div class="duel" id="duel"></div>
+
+  <h2>Training: is the model learning?</h2>
+  <p>Training loss over the run (averaged over 1,000 steps). Lower is better; 11.93 is a uniform guess over the 151,665-token vocabulary.</p>
+  <figure>
+    <div class="legend"><span><i style="background:var(--hema)"></i>ff-1</span><span><i style="background:var(--eosin)"></i>moe-1</span></div>
+    <svg id="lossChart" class="chart" viewBox="0 0 760 340" role="img" aria-label="Training loss of ff-1 and moe-1 over 24,414 steps"></svg>
+    <figcaption>Both curves drop fast in the first 2,000 steps and keep falling slowly. ff-1 stays below moe-1 for the whole run. Neither has flattened out, so more training would still help.</figcaption>
+  </figure>
+
+  <h3>Held-out perplexity during training</h3>
+  <p>Every 2,000 steps the model was scored on FineWeb-Edu text it never trained on. Lower is better.</p>
+  <figure>
+    <div class="legend"><span><i style="background:var(--hema)"></i>ff-1</span><span><i style="background:var(--eosin)"></i>moe-1</span></div>
+    <svg id="evalChart" class="chart" viewBox="0 0 760 320" role="img" aria-label="Held-out FineWeb perplexity during training"></svg>
+    <figcaption>Checks during training use a quarter of the held-out set; the last point is the full evaluation. ff-1 went from 2,019 to 949, moe-1 from 2,664 to 1,269.</figcaption>
+  </figure>
+
+  <h2>Teachability probe</h2>
+  <p>At 0, 1M, 10M and 50M tokens a copy of each model gets the same short lesson (150 steps on 669 Hindi question-answer pairs) and is tested on 300 fixed Hindi questions. The answer loss shows how much probability the model gives the correct answer.</p>
+  <figure>
+    <div class="legend"><span><i style="background:var(--hema)"></i>ff-1</span><span><i style="background:var(--eosin)"></i>moe-1</span></div>
+    <svg id="probeChart" class="chart" viewBox="0 0 760 320" role="img" aria-label="Probe answer loss of ff-1 and moe-1 at 0, 1M, 10M, 50M tokens"></svg>
+    <figcaption>Almost identical up to 1M tokens; from 10M on, ff-1 is easier to teach (2.93 vs 3.17 at 50M). Both gain little between 10M and 50M.</figcaption>
+  </figure>
+
+  <h3>What they answer</h3>
+  <p>The first test questions with each model's answer after its lesson at 50M tokens:</p>
+  <div class="table-wrap"><table><thead><tr><th>Correct answer</th><th>ff-1</th><th>moe-1</th></tr></thead><tbody id="ansTable"></tbody></table></div>
+  <p>ff-1 falls back on one number ("196", "197" for a year). moe-1 produces Devanagari words like "कार्ट" and "1999" for the year question: still wrong, but closer to the shape of real answers. Neither reads the passage yet.</p>
+
+  <h2>All eight runs</h2>
+  <p>Same data and 50M tokens for every run. <span class="tag real">real</span> fly wiring, <span class="tag shuf">shuffled</span> same neurons and connection counts wired to random targets, <span class="tag base">baseline</span> conventional network.</p>
+  <figure>
+    <svg id="allChart" class="chart" viewBox="0 0 760 440" role="img" aria-label="Held-out FineWeb perplexity of all eight runs"></svg>
+    <figcaption>Held-out FineWeb-Edu perplexity (lower is better). The two conventional baselines lead; the fly models spread widely between seeds.</figcaption>
+  </figure>
+  <div class="table-wrap"><table><thead><tr>
+    <th>Run</th><th></th><th class="num">Params</th><th class="num">Tokens/s</th><th class="num">GPU-h</th><th class="num">Probe loss</th><th class="num">Probe F1</th>
+    <th class="num">FineWeb</th><th class="num">Dolma</th><th class="num">PMC</th><th class="num">Sangraha*</th></tr></thead><tbody id="allTable"></tbody></table></div>
+  <p class="sans" style="font-size:0.85rem;color:var(--muted)">* Hindi perplexity looks low because the tokenizer splits Devanagari into many easy-to-predict pieces; compare it only between runs, never with English.</p>
+
+  <h2>Does the real fly wiring help?</h2>
+  <p>The test: same model, same data, but the connections are rewired to random targets. If the real wiring matters, real runs should beat shuffled ones by more than two identical real runs differ from each other.</p>
+  <div class="table-wrap"><table><thead><tr><th>Comparison with its shuffled control</th><th class="num">Probe loss</th><th class="num">FineWeb</th><th class="num">Dolma</th><th class="num">PMC</th><th class="num">Sangraha</th><th class="num">Wins</th></tr></thead><tbody id="wiringTable"></tbody></table></div>
+  <ul class="plain">
+    <li><b>ff:</b> real wiring wins 9 of 10 comparisons across both seeds. But the two real seeds themselves differ hugely (FineWeb 949 vs 1,492), and the shuffled run (1,500) sits within that spread. A consistent hint, not yet a result.</li>
+    <li><b>moe:</b> seed 1234 wins everything, seed 2 loses 4 of 5. No evidence that wiring matters for this architecture.</li>
+    <li><b>Seed-to-seed variation is the biggest effect in the table.</b> Two identical ff runs differ by 57% in perplexity. Settling the wiring question needs several seeds per condition.</li>
+  </ul>
+
+  <h2>Generated text</h2>
+  <p>Continuations from each final model (temperature 0.8):</p>
+  <div id="samples"></div>
+  <p>Both produce real English and Hindi words in the right script, with no grammar or meaning yet: expected at 50M tokens.</p>
+
+  <h3>A new prompt: "The heart pumps blood"</h3>
+  <p>Run afterwards on the server with <code>python flymind.py generate --preset s-ff-1 --out runs_bench/ff-1 --prompt "The heart pumps blood"</code> (temperature 0.8, top-p 0.95):</p>
+  <div class="sample">
+    <div class="prompt">The heart pumps blood</div>
+    <div class="who">ff-1</div>
+    <div class="out">…and the third t tubes that may be available in the inter-myn calacesis in the early strains and other potential of thereatment, theTNP-BW, and T1 and K1 is aocalised between the new-- influence of the protein cells. TheADH difficult, N directly, and H quite increased cancer protein as well as sequencing, and the presence ofucinymal cycle duringoc-induced cell death and average of the financial therefore. The other gene concentration is of</div>
+  </div>
+  <div class="table-wrap"><table><thead><tr><th>What it shows</th><th class="wrap">Evidence in the text</th></tr></thead><tbody>
+    <tr><td><span class="ok">It knows the topic</span></td><td class="wrap">A medical prompt gets medical vocabulary throughout: protein cells, cancer protein, sequencing, cell death, gene concentration. This comes from the 35% PubMed Central share of the training data, and is learning beyond plain word frequencies.</td></tr>
+    <tr><td><span class="no">No grammar or logic</span></td><td class="wrap">"the presence of… cycle during… cell death and average of the financial therefore": words belong together by topic, not by sentence structure.</td></tr>
+    <tr><td><span class="no">Words stuck together or invented</span></td><td class="wrap">"theTNP-BW", "ofucinymal", "aocalised", "calacesis": the model picks word pieces without the space between them, or combines pieces into non-words. Typical early in training.</td></tr>
+    <tr><td><span class="no">Weak context control</span></td><td class="wrap">Off-topic words slip in ("financial", "strains").</td></tr>
+  </tbody></table></div>
+  <p>In short, ff-1 knows <i>which words belong to a topic</i> but not <i>how to build a sentence</i>, consistent with its perplexity of 949. Sentence structure typically appears only after hundreds of millions to billions of training tokens.</p>
+
+  <h2>What to do next</h2>
+  <ol>
+    <li><b>Settle the wiring question for ff cheaply.</b> Run 2–3 more seeds of <code>s-ff-1</code> and <code>s-ff-1 --wiring shuffled</code> (about 4 hours each, roughly a day in total). If real wiring wins consistently by more than the seed spread, the fly topology contributes.</li>
+    <li><b>Drop moe for now.</b> It is worse than ff on every measure, twice as slow, and shows no wiring effect.</li>
+    <li><b>Try more brains with ff.</b> <code>s-ff-10</code> costs about the same per token as <code>s-ff-1</code> because each token visits only 2 brains, so it tests whether more fly capacity closes the gap to the GRU.</li>
+    <li><b>Investigate the seed variance.</b> A 57% perplexity difference between identical runs is unusually large; a lower learning rate or longer warm-up may make results more reliable.</li>
+    <li><b>Don't launch long fly-brain runs yet.</b> By the plan's decision rule, no fly variant has beaten its shuffled control by more than seed noise.</li>
+  </ol>
+
+  <footer>FlyMind · Pragya Lab. Generated from bench_report.md, the probe and evaluation files, and the training logs of runs ff-1 and moe-1.</footer>
+</main>
+<script>
+const D = {"curves": {"ff-1": {"loss": [[1, 11.9262], [60, 11.7698], [120, 11.7457], [180, 11.6582], [240, 11.5092], [300, 11.2943], [360, 11.0288], [420, 10.6824], [480, 10.3021], [540, 9.9656], [600, 9.6566], [660, 9.3874], [720, 9.1543], [780, 8.9212], [840, 8.7417], [900, 8.5338], [960, 8.4082], [1020, 8.1688], [1080, 7.7773], [1140, 7.4633], [1200, 7.1251], [1260, 6.8004], [1320, 6.5587], [1380, 6.3682], [1440, 6.2173], [1500, 6.1275], [1560, 6.0884], [1620, 6.0323], [1680, 5.9602], [1740, 5.9039], [1800, 5.8689], [1860, 5.7776], [1920, 5.8047], [1980, 5.7623], [2040, 5.7417], [2100, 5.7813], [2160, 5.7477], [2220, 5.7765], [2280, 5.7882], [2340, 5.7617], [2400, 5.7347], [2460, 5.7837], [2520, 5.7105], [2580, 5.6748], [2640, 5.7291], [2700, 5.7597], [2760, 5.812], [2820, 5.8033], [2880, 5.8493], [2940, 5.8299], [3000, 5.8269], [3060, 5.8746], [3120, 5.8345], [3180, 5.7674], [3240, 5.7573], [3300, 5.7272], [3360, 5.6818], [3420, 5.6513], [3480, 5.6174], [3540, 5.6662], [3600, 5.6201], [3660, 5.5912], [3720, 5.4908], [3780, 5.4579], [3840, 5.4716], [3900, 5.4522], [3960, 5.4281], [4020, 5.4646], [4080, 5.4349], [4140, 5.4611], [4200, 5.525], [4260, 5.5504], [4320, 5.5241], [4380, 5.5054], [4440, 5.3735], [4500, 5.3575], [4560, 5.3267], [4620, 5.3416], [4680, 5.4264], [4740, 5.4498], [4800, 5.4493], [4860, 5.4736], [4920, 5.4376], [4980, 5.4743], [5040, 5.4119], [5100, 5.409], [5160, 5.2578], [5220, 5.2728], [5280, 5.2863], [5340, 5.3267], [5400, 5.3276], [5460, 5.4681], [5520, 5.5195], [5580, 5.4887], [5640, 5.5051], [5700, 5.4578], [5760, 5.457], [5820, 5.413], [5880, 5.4633], [5940, 5.4797], [6000, 5.5546], [6060, 5.5858], [6120, 5.5983], [6180, 5.6824], [6240, 5.6028], [6300, 5.5932], [6360, 5.5556], [6420, 5.5803], [6480, 5.5322], [6540, 5.5211], [6600, 5.5556], [6660, 5.5301], [6720, 5.5222], [6780, 5.4874], [6840, 5.4939], [6900, 5.4517], [6960, 5.3451], [7020, 5.2819], [7080, 5.2058], [7140, 5.1764], [7200, 5.1527], [7260, 5.1786], [7320, 5.1368], [7380, 5.0843], [7440, 5.042], [7500, 5.0404], [7560, 5.1018], [7620, 5.0833], [7680, 5.0692], [7740, 5.0415], [7800, 5.0445], [7860, 5.0125], [7920, 5.0656], [7980, 5.0734], [8040, 5.0981], [8100, 5.1865], [8160, 5.2407], [8220, 5.2861], [8280, 5.3535], [8340, 5.4192], [8400, 5.464], [8460, 5.4741], [8520, 5.4514], [8580, 5.4264], [8640, 5.4364], [8700, 5.5075], [8760, 5.4687], [8820, 5.5145], [8880, 5.5091], [8940, 5.5128], [9000, 5.5782], [9060, 5.5276], [9120, 5.4443], [9180, 5.3986], [9240, 5.2728], [9300, 5.263], [9360, 5.2714], [9420, 5.2613], [9480, 5.242], [9540, 5.2374], [9600, 5.1701], [9660, 5.1691], [9720, 5.1657], [9780, 5.2239], [9840, 5.2089], [9900, 5.2277], [9960, 5.2382], [10020, 5.1789], [10080, 5.0999], [10140, 5.0901], [10200, 5.1278], [10260, 5.1514], [10320, 5.0867], [10380, 5.1195], [10440, 5.0886], [10500, 5.1138], [10560, 5.2423], [10620, 5.2463], [10680, 5.2278], [10740, 5.2168], [10800, 5.211], [10860, 5.1882], [10920, 5.1578], [10980, 5.163], [11040, 5.185], [11100, 5.2841], [11160, 5.24], [11220, 5.2675], [11280, 5.3171], [11340, 5.3278], [11400, 5.3258], [11460, 5.3608], [11520, 5.271], [11580, 5.1899], [11640, 5.1909], [11700, 5.1627], [11760, 5.2122], [11820, 5.1973], [11880, 5.2303], [11940, 5.2413], [12000, 5.2338], [12060, 5.294], [12120, 5.2524], [12180, 5.2735], [12240, 5.2475], [12300, 5.21], [12360, 5.276], [12420, 5.1819], [12480, 5.1771], [12540, 5.1869], [12600, 5.1867], [12660, 5.2469], [12720, 5.2379], [12780, 5.1802], [12840, 5.1901], [12900, 5.142], [12960, 5.1326], [13020, 5.1464], [13080, 5.0965], [13140, 5.1675], [13200, 5.1833], [13260, 5.1634], [13320, 5.1207], [13380, 5.1118], [13440, 5.1376], [13500, 5.1103], [13560, 5.1338], [13620, 5.1533], [13680, 5.0722], [13740, 5.0726], [13800, 5.0854], [13860, 4.9624], [13920, 4.9325], [13980, 4.9131], [14040, 4.9069], [14100, 4.9108], [14160, 4.8648], [14220, 4.8942], [14280, 4.9279], [14340, 4.961], [14400, 4.9473], [14460, 4.9275], [14520, 4.9585], [14580, 4.9734], [14640, 4.9577], [14700, 4.9375], [14760, 4.9747], [14820, 4.9955], [14880, 5.0719], [14940, 5.1257], [15000, 5.0591], [15060, 5.0526], [15120, 5.0294], [15180, 5.0448], [15240, 5.0354], [15300, 5.0688], [15360, 5.0918], [15420, 5.0943], [15480, 5.0179], [15540, 4.9953], [15600, 4.97], [15660, 4.9495], [15720, 4.9032], [15780, 4.8564], [15840, 4.9242], [15900, 4.8771], [15960, 4.8757], [16020, 4.9133], [16080, 4.8884], [16140, 4.8927], [16200, 4.8772], [16260, 4.8316], [16320, 4.7962], [16380, 4.8058], [16440, 4.7728], [16500, 4.8866], [16560, 4.9357], [16620, 4.9405], [16680, 4.9104], [16740, 4.9175], [16800, 4.8802], [16860, 4.8551], [16920, 4.893], [16980, 4.881], [17040, 4.8864], [17100, 4.8912], [17160, 4.914], [17220, 4.816], [17280, 4.809], [17340, 4.8277], [17400, 4.8121], [17460, 4.7587], [17520, 4.713], [17580, 4.6902], [17640, 4.7334], [17700, 4.7412], [17760, 4.7284], [17820, 4.731], [17880, 4.7328], [17940, 4.7467], [18000, 4.7705], [18060, 4.7458], [18120, 4.7487], [18180, 4.7571], [18240, 4.8507], [18300, 4.8675], [18360, 4.8137], [18420, 4.7444], [18480, 4.7814], [18540, 4.7074], [18600, 4.7], [18660, 4.667], [18720, 4.683], [18780, 4.7079], [18840, 4.6834], [18900, 4.6368], [18960, 4.5672], [19020, 4.5716], [19080, 4.5522], [19140, 4.5556], [19200, 4.527], [19260, 4.5011], [19320, 4.5614], [19380, 4.5886], [19440, 4.6491], [19500, 4.6874], [19560, 4.6636], [19620, 4.6677], [19680, 4.7457], [19740, 4.7557], [19800, 4.7869], [19860, 4.7715], [19920, 4.7265], [19980, 4.6586], [20040, 4.6621], [20100, 4.6558], [20160, 4.6954], [20220, 4.5462], [20280, 4.5527], [20340, 4.5611], [20400, 4.5348], [20460, 4.4892], [20520, 4.4596], [20580, 4.4939], [20640, 4.5211], [20700, 4.46], [20760, 4.3901], [20820, 4.3958], [20880, 4.3843], [20940, 4.4837], [21000, 4.5306], [21060, 4.5737], [21120, 4.5697], [21180, 4.6108], [21240, 4.7307], [21300, 4.7213], [21360, 4.7143], [21420, 4.6643], [21480, 4.6627], [21540, 4.6487], [21600, 4.6427], [21660, 4.7031], [21720, 4.6853], [21780, 4.7156], [21840, 4.668], [21900, 4.6456], [21960, 4.6355], [22020, 4.6185], [22080, 4.5816], [22140, 4.5693], [22200, 4.5591], [22260, 4.5522], [22320, 4.5452], [22380, 4.5637], [22440, 4.5495], [22500, 4.5823], [22560, 4.5339], [22620, 4.5694], [22680, 4.5258], [22740, 4.5396], [22800, 4.5252], [22860, 4.585], [22920, 4.5632], [22980, 4.5834], [23040, 4.6084], [23100, 4.6918], [23160, 4.7276], [23220, 4.7074], [23280, 4.6756], [23340, 4.6761], [23400, 4.7042], [23460, 4.7036], [23520, 4.7016], [23580, 4.668], [23640, 4.631], [23700, 4.7519], [23760, 4.7338], [23820, 4.7357], [23880, 4.7306], [23940, 4.8072], [24000, 4.8467], [24060, 4.7882], [24120, 4.8052], [24180, 4.7838], [24240, 4.8029], [24300, 4.8003], [24360, 4.8785], [24410, 4.9035]], "evals": [[2000, 2019.39, 2400.55, 1069.13, 23.73], [4000, 1811.09, 2303.84, 797.68, 24.23], [6000, 1380.34, 1708.17, 637.59, 17.51], [8000, 1295.85, 1616.33, 714.91, 15.3], [10000, 1316.67, 1603.39, 646.25, 16.37], [12000, 1152.95, 1411.97, 530.33, 13.77], [14000, 1096.43, 1409.0, 514.73, 12.64], [16000, 1076.82, 1410.74, 489.3, 11.13], [18000, 1015.45, 1312.23, 400.58, 10.83], [20000, 1012.52, 1299.75, 416.67, 10.45], [22000, 1001.57, 1340.01, 448.43, 10.04], [24000, 958.79, 1238.99, 416.99, 9.85], [24410, 949.07, 1135.86, 414.54, 9.5]], "tail": 4.771}, "moe-1": {"loss": [[1, 11.9305], [60, 11.7707], [120, 11.7485], [180, 11.6638], [240, 11.5163], [300, 11.3077], [360, 11.0436], [420, 10.7178], [480, 10.3592], [540, 10.0312], [600, 9.7305], [660, 9.483], [720, 9.2662], [780, 9.05], [840, 8.8878], [900, 8.7101], [960, 8.5992], [1020, 8.3911], [1080, 8.0178], [1140, 7.7212], [1200, 7.3923], [1260, 7.0859], [1320, 6.8863], [1380, 6.7106], [1440, 6.5705], [1500, 6.4825], [1560, 6.4549], [1620, 6.4243], [1680, 6.3636], [1740, 6.3146], [1800, 6.2849], [1860, 6.2014], [1920, 6.2142], [1980, 6.1789], [2040, 6.1466], [2100, 6.1983], [2160, 6.1748], [2220, 6.2198], [2280, 6.2301], [2340, 6.1915], [2400, 6.1689], [2460, 6.2254], [2520, 6.1642], [2580, 6.1277], [2640, 6.1657], [2700, 6.1897], [2760, 6.2459], [2820, 6.2321], [2880, 6.2753], [2940, 6.2619], [3000, 6.2553], [3060, 6.306], [3120, 6.2662], [3180, 6.197], [3240, 6.1852], [3300, 6.1817], [3360, 6.1391], [3420, 6.118], [3480, 6.0782], [3540, 6.1247], [3600, 6.082], [3660, 6.0555], [3720, 5.9558], [3780, 5.9267], [3840, 5.9448], [3900, 5.9257], [3960, 5.905], [4020, 5.9306], [4080, 5.9061], [4140, 5.9375], [4200, 6.0044], [4260, 6.0323], [4320, 5.9817], [4380, 5.9624], [4440, 5.8902], [4500, 5.8801], [4560, 5.8564], [4620, 5.8695], [4680, 5.9664], [4740, 5.9958], [4800, 5.9949], [4860, 6.0181], [4920, 5.9812], [4980, 6.0149], [5040, 5.9776], [5100, 5.9689], [5160, 5.813], [5220, 5.8232], [5280, 5.8436], [5340, 5.8843], [5400, 5.8924], [5460, 5.9794], [5520, 6.0299], [5580, 5.9962], [5640, 6.006], [5700, 5.9588], [5760, 5.96], [5820, 5.951], [5880, 6.0012], [5940, 6.0145], [6000, 6.0663], [6060, 6.093], [6120, 6.1102], [6180, 6.1868], [6240, 6.1102], [6300, 6.0911], [6360, 6.0462], [6420, 6.0695], [6480, 6.0186], [6540, 6.0192], [6600, 6.05], [6660, 6.0239], [6720, 6.0199], [6780, 5.9648], [6840, 5.9588], [6900, 5.9205], [6960, 5.814], [7020, 5.7568], [7080, 5.6714], [7140, 5.6646], [7200, 5.6534], [7260, 5.6788], [7320, 5.6426], [7380, 5.5938], [7440, 5.5491], [7500, 5.5387], [7560, 5.5872], [7620, 5.5651], [7680, 5.55], [7740, 5.5204], [7800, 5.5264], [7860, 5.4953], [7920, 5.5513], [7980, 5.5573], [8040, 5.5858], [8100, 5.6696], [8160, 5.706], [8220, 5.7533], [8280, 5.8242], [8340, 5.8886], [8400, 5.9322], [8460, 5.9488], [8520, 5.9318], [8580, 5.9139], [8640, 5.9295], [8700, 6.0013], [8760, 5.959], [8820, 5.9996], [8880, 5.9851], [8940, 5.986], [9000, 6.0572], [9060, 6.0141], [9120, 5.9378], [9180, 5.8964], [9240, 5.7586], [9300, 5.754], [9360, 5.7619], [9420, 5.7465], [9480, 5.7197], [9540, 5.714], [9600, 5.6432], [9660, 5.6441], [9720, 5.6451], [9780, 5.709], [9840, 5.695], [9900, 5.7213], [9960, 5.7307], [10020, 5.6725], [10080, 5.5952], [10140, 5.5851], [10200, 5.6278], [10260, 5.6611], [10320, 5.6017], [10380, 5.6296], [10440, 5.5958], [10500, 5.6263], [10560, 5.7509], [10620, 5.7624], [10680, 5.7448], [10740, 5.7398], [10800, 5.7429], [10860, 5.7175], [10920, 5.6903], [10980, 5.6914], [11040, 5.7056], [11100, 5.8013], [11160, 5.7524], [11220, 5.7694], [11280, 5.8203], [11340, 5.8257], [11400, 5.8272], [11460, 5.8685], [11520, 5.7874], [11580, 5.7133], [11640, 5.7117], [11700, 5.6767], [11760, 5.7232], [11820, 5.7036], [11880, 5.7376], [11940, 5.7463], [12000, 5.749], [12060, 5.8114], [12120, 5.7673], [12180, 5.7973], [12240, 5.7743], [12300, 5.7368], [12360, 5.7994], [12420, 5.7026], [12480, 5.7014], [12540, 5.701], [12600, 5.6919], [12660, 5.7483], [12720, 5.7353], [12780, 5.6811], [12840, 5.6928], [12900, 5.6476], [12960, 5.6345], [13020, 5.6465], [13080, 5.6], [13140, 5.6746], [13200, 5.686], [13260, 5.6686], [13320, 5.6305], [13380, 5.6334], [13440, 5.6581], [13500, 5.642], [13560, 5.6649], [13620, 5.693], [13680, 5.6221], [13740, 5.6212], [13800, 5.6357], [13860, 5.5125], [13920, 5.4788], [13980, 5.4651], [14040, 5.4579], [14100, 5.4629], [14160, 5.4114], [14220, 5.4401], [14280, 5.4703], [14340, 5.502], [14400, 5.4833], [14460, 5.4691], [14520, 5.4978], [14580, 5.5043], [14640, 5.4847], [14700, 5.4643], [14760, 5.4946], [14820, 5.5077], [14880, 5.587], [14940, 5.6392], [15000, 5.5761], [15060, 5.5768], [15120, 5.5688], [15180, 5.5802], [15240, 5.565], [15300, 5.6003], [15360, 5.6231], [15420, 5.6155], [15480, 5.5423], [15540, 5.5123], [15600, 5.4826], [15660, 5.4682], [15720, 5.413], [15780, 5.3697], [15840, 5.4354], [15900, 5.3845], [15960, 5.3851], [16020, 5.4207], [16080, 5.3855], [16140, 5.3712], [16200, 5.3591], [16260, 5.3216], [16320, 5.2835], [16380, 5.2948], [16440, 5.2628], [16500, 5.3881], [16560, 5.4511], [16620, 5.4516], [16680, 5.4175], [16740, 5.4269], [16800, 5.393], [16860, 5.3779], [16920, 5.422], [16980, 5.4131], [17040, 5.4222], [17100, 5.4353], [17160, 5.4604], [17220, 5.3606], [17280, 5.3538], [17340, 5.3757], [17400, 5.3597], [17460, 5.3018], [17520, 5.2522], [17580, 5.2351], [17640, 5.2863], [17700, 5.2959], [17760, 5.282], [17820, 5.2861], [17880, 5.2903], [17940, 5.3026], [18000, 5.3179], [18060, 5.2982], [18120, 5.3058], [18180, 5.317], [18240, 5.4217], [18300, 5.4436], [18360, 5.3805], [18420, 5.3068], [18480, 5.3494], [18540, 5.2792], [18600, 5.2665], [18660, 5.2272], [18720, 5.2571], [18780, 5.2828], [18840, 5.2626], [18900, 5.2211], [18960, 5.1517], [19020, 5.1569], [19080, 5.1292], [19140, 5.1306], [19200, 5.1032], [19260, 5.0641], [19320, 5.1245], [19380, 5.152], [19440, 5.2128], [19500, 5.2569], [19560, 5.2347], [19620, 5.2379], [19680, 5.3048], [19740, 5.3115], [19800, 5.3277], [19860, 5.3117], [19920, 5.2614], [19980, 5.2018], [20040, 5.2052], [20100, 5.2034], [20160, 5.2466], [20220, 5.0889], [20280, 5.0933], [20340, 5.1201], [20400, 5.0868], [20460, 5.0419], [20520, 5.0041], [20580, 5.0289], [20640, 5.0568], [20700, 4.9953], [20760, 4.9293], [20820, 4.9338], [20880, 4.9269], [20940, 5.0263], [21000, 5.061], [21060, 5.1063], [21120, 5.0957], [21180, 5.1329], [21240, 5.2557], [21300, 5.2408], [21360, 5.2181], [21420, 5.1776], [21480, 5.1735], [21540, 5.1526], [21600, 5.1443], [21660, 5.2058], [21720, 5.1845], [21780, 5.2151], [21840, 5.1583], [21900, 5.1634], [21960, 5.1464], [22020, 5.1331], [22080, 5.0993], [22140, 5.0769], [22200, 5.0751], [22260, 5.0656], [22320, 5.062], [22380, 5.0816], [22440, 5.0609], [22500, 5.092], [22560, 5.0561], [22620, 5.0935], [22680, 5.0637], [22740, 5.0793], [22800, 5.0617], [22860, 5.1234], [22920, 5.08], [22980, 5.1021], [23040, 5.1256], [23100, 5.2083], [23160, 5.2492], [23220, 5.2181], [23280, 5.1937], [23340, 5.1865], [23400, 5.2127], [23460, 5.2121], [23520, 5.1964], [23580, 5.1553], [23640, 5.1173], [23700, 5.2295], [23760, 5.2083], [23820, 5.2132], [23880, 5.2165], [23940, 5.2949], [24000, 5.3316], [24060, 5.2689], [24120, 5.2821], [24180, 5.259], [24240, 5.2839], [24300, 5.2722], [24360, 5.3541], [24410, 5.3782]], "evals": [[2000, 2663.94, 3055.46, 1485.32, 33.47], [4000, 2290.13, 2711.49, 1127.03, 27.57], [6000, 1994.16, 2333.94, 955.89, 24.84], [8000, 1947.48, 2379.58, 1006.99, 22.33], [10000, 1846.62, 2255.8, 884.77, 21.36], [12000, 1631.54, 1967.86, 825.75, 20.02], [14000, 1530.28, 1908.47, 788.15, 18.99], [16000, 1461.85, 1819.66, 724.1, 17.57], [18000, 1433.51, 1821.89, 644.42, 16.86], [20000, 1408.02, 1711.99, 679.15, 16.64], [22000, 1377.63, 1789.75, 708.56, 16.1], [24000, 1297.24, 1587.34, 674.8, 15.94], [24410, 1269.22, 1488.71, 677.67, 15.46]], "tail": 5.267}}, "probes": {"ff-1": [{"tag": "0", "tokens": 0, "answer_nll": 11.05735152527841, "answer_ppl": 63408.39375527683, "em": 0.0, "f1": 0.08333333333333333}, {"tag": "1M", "tokens": 1000000.0, "answer_nll": 5.62135179715187, "answer_ppl": 276.2625819048893, "em": 0.0, "f1": 0.0}, {"tag": "10M", "tokens": 10000000.0, "answer_nll": 3.1528703415255057, "answer_ppl": 23.403143279483896, "em": 0.0, "f1": 0.0}, {"tag": "50M", "tokens": 50000000.0, "answer_nll": 2.9347520542467085, "answer_ppl": 18.816837001909583, "em": 0.0, "f1": 0.0}], "moe-1": [{"tag": "0", "tokens": 0, "answer_nll": 11.063754761796494, "answer_ppl": 63815.71539439064, "em": 0.0, "f1": 0.08333333333333333}, {"tag": "1M", "tokens": 1000000.0, "answer_nll": 5.660196686077512, "answer_ppl": 287.20512625081767, "em": 0.0, "f1": 0.0}, {"tag": "10M", "tokens": 10000000.0, "answer_nll": 3.4464809863226242, "answer_ppl": 31.389736810667802, "em": 0.0, "f1": 0.0}, {"tag": "50M", "tokens": 50000000.0, "answer_nll": 3.1724006947923145, "answer_ppl": 23.86470752033403, "em": 0.0, "f1": 0.0}]}, "evals": {"ff-1": {"fineweb": 949.0683497529584, "dolma": 1135.861805880198, "pmc": 414.5410570744299, "sangraha": 9.497838421885119}, "moe-1": {"fineweb": 1269.2220359941816, "dolma": 1488.7117448709105, "pmc": 677.6668424657279, "sangraha": 15.45830485081599}}, "samples": {"ff-1": {"The history of India": ". Although the symptoms are only than that most of the car's special predictions, which is to do, and it has beenal�, but was considered a distinct giving log or granted in that the diffad, I did not. In this was a large value, this is not controlled or a", "भारत की राजधानी": " ने को भी थी सकती है। इनका बात कारण बनाने ने एक रखने विष्पाओं के", "Symptoms of iron-deficiency anaemia include": "therapy and needs of dynamics. The following family said we have the more and it thought in the� that would be made to do we would will make that that there is no information of the femaletest is not enough to the farm, which can potentially be unknown and it is not to be climate.", "प्रकाश संश्लेषण को सरल शब्दों में समझाइए।": " उसके लेना में बिजाना ने तो तक चौधि लेकिन ने वाले में अगर जीव"}, "moe-1": {"The history of India": " of high higher was adjusted.\n\n In the accuracy of a total level and the attention. For this study, the्� our number of the years. A is not similar in the variants of theexpression of the his T representative one effect in the end data was separately of the------------ of the AR of time", "भारत की राजधानी": " दी है। नही बुप्त चाररे स्तार्लू राजी थे, रापी आर नाजे हैं। �", "Symptoms of iron-deficiency anaemia include": " the data of the bottom of the Swiss of the Department of the life and review of the study of the� from the data was considered to be among the time in 10°C, 40 ml. M stated (3213). **(Fig. [1](", "प्रकाश संश्लेषण को सरल शब्दों में समझाइए।": " निमा की बयल लेकी रान अपन व्र्या। में शार अपक और लिए जाने हैं। �"}}, "answers": {"ff-1": {"0": ["19", "19", "19", "19", "19", "19", "19", "19"], "1M": ["� � � � � � � � � � � � � � � � � � � � � � � �", "111111111111111111111111", "111111111111111111111111", "� � � � � � � � � � � � � � � � � � � � � � � �", "111111111111111111111111", "111111111111111111111111", "111111111111111111111111", "� � � � � � � � � � � � � � � � � � � � � � � �"], "10M": ["ैम्ट्र", "19999", "ैं", "ैंगर", "199999999999999999999999", "19999", "ैंगर", "ैंगर"], "50M": ["196", "196", "196", "196", "197", "196", "196", "196"]}, "moe-1": {"0": ["19", "19", "19", "19", "19", "19", "19", "19"], "1M": ["� � � � � � � � � � � � � � � � � � � � � � � �", "111111111111111111111111", "� � � � � � � � � � � � � � � � � � � � � � � �", "111111111111111111111111", "111111111111111111111111", "111111111111111111111111", "111111111111111111111111", "� � � � � � � � � � � � � � � � � � � � � � � �"], "10M": ["", "119999999999999999999999", "199999999999999999999999", "", "199999999999999999999999", "", "199999999999999999999999", ""], "50M": ["कार्ट", "1999", "कार्ट", "कॉल", "कास्ट्रान्ट", "कार्ट", "1999", "१ॉल्ट्रान्ट"]}}, "gold": ["प्रतिजन भिन्नता", "सदस्य देशों", "टेस्ला", "अमेज़ॅनजेनवाउड", "1937", "भयानक आंधी", "ऑक्सीजन -18", "कंप्यूटर प्रोग्राम"], "runs": [{"run": "gru", "model": "gru", "params": 140.7, "tps": 7560.0, "gpuh": 1.8, "gb": 8.9, "f1_0": 0.0, "f1": 5.1, "nll0": 10.958, "nll": 1.584, "gain": 9.374, "dolma": 577.2, "fineweb": 471.6, "pmc": 138.3, "sangraha": 5.0}, {"run": "transformer", "model": "transformer", "params": 144.9, "tps": 19103.0, "gpuh": 0.7, "gb": 8.4, "f1_0": 0.0, "f1": 0.9, "nll0": 11.028, "nll": 2.753, "gain": 8.275, "dolma": 706.4, "fineweb": 577.8, "pmc": 216.9, "sangraha": 7.0}, {"run": "ff-1", "model": "fly ff x1", "params": 96.7, "tps": 3571.0, "gpuh": 3.9, "gb": 21.3, "f1_0": 0.1, "f1": 0.0, "nll0": 11.057, "nll": 2.935, "gain": 8.123, "dolma": 1135.9, "fineweb": 949.1, "pmc": 414.5, "sangraha": 9.5}, {"run": "moe-1_shuffled", "model": "fly MoE 2L x1", "params": 114.5, "tps": 1773.0, "gpuh": 7.8, "gb": 21.7, "f1_0": 0.0, "f1": 0.0, "nll0": 11.149, "nll": 3.254, "gain": 7.895, "dolma": 1612.2, "fineweb": 1370.4, "pmc": 705.4, "sangraha": 16.3}, {"run": "moe-1", "model": "fly MoE 2L x1", "params": 114.5, "tps": 1873.0, "gpuh": 7.4, "gb": 21.7, "f1_0": 0.1, "f1": 0.0, "nll0": 11.064, "nll": 3.172, "gain": 7.891, "dolma": 1488.7, "fineweb": 1269.2, "pmc": 677.7, "sangraha": 15.5}, {"run": "ff-1_shuffled", "model": "fly ff x1", "params": 96.7, "tps": 3463.0, "gpuh": 4.0, "gb": 21.3, "f1_0": 0.1, "f1": 0.3, "nll0": 11.091, "nll": 3.202, "gain": 7.889, "dolma": 1797.9, "fineweb": 1500.5, "pmc": 768.9, "sangraha": 17.0}, {"run": "ff-1_seed2", "model": "fly ff x1", "params": 96.7, "tps": 3566.0, "gpuh": 3.9, "gb": 21.3, "f1_0": 0.1, "f1": 0.1, "nll0": 11.027, "nll": 3.147, "gain": 7.88, "dolma": 1752.5, "fineweb": 1492.3, "pmc": 782.9, "sangraha": 15.6}, {"run": "moe-1_seed2", "model": "fly MoE 2L x1", "params": 114.5, "tps": 1867.0, "gpuh": 7.4, "gb": 21.7, "f1_0": 0.1, "f1": 0.0, "nll0": 11.032, "nll": 3.228, "gain": 7.804, "dolma": 1816.1, "fineweb": 1504.8, "pmc": 810.7, "sangraha": 16.7}]};
+const NS = "http://www.w3.org/2000/svg";
+const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const deva = s => /[\u0900-\u097F]/.test(s);
+const f = (x, d = 1) => x.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+const big = x => x >= 100 ? Math.round(x).toLocaleString("en-US") : f(x, 1);
+const COL = { "ff-1": "--hema", "moe-1": "--eosin" };
+
+function axes(svg, W, H, L, R, T, B, yMin, yMax, yTicks, yFmt, yLabel, xTicks, xLabel, xMap, yMap) {
+  yTicks.forEach(v => { svg.append(el("line", { x1: L, x2: W - R, y1: yMap(v), y2: yMap(v), stroke: css("--rule") }));
+    svg.append(el("text", { x: L - 8, y: yMap(v) + 4, "text-anchor": "end", "font-size": 12 }, yFmt(v))); });
+  xTicks.forEach(([v, lab]) => svg.append(el("text", { x: xMap(v), y: H - B + 20, "text-anchor": "middle", "font-size": 12 }, lab)));
+  svg.append(el("text", { x: (L + W - R) / 2, y: H - 6, "text-anchor": "middle", "font-size": 12 }, xLabel));
+  const cy = T + (H - T - B) / 2; svg.append(el("text", { x: 14, y: cy, transform: `rotate(-90 14 ${cy})`, "text-anchor": "middle", "font-size": 12 }, yLabel));
+}
+function line(svg, pts, color, width = 2.5, dash) {
+  svg.append(el("path", { d: pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" "), fill: "none",
+    stroke: color, "stroke-width": width, "stroke-linejoin": "round", "stroke-linecap": "round", ...(dash ? { "stroke-dasharray": dash } : {}) }));
+}
+
+function lossChart() {
+  const svg = document.getElementById("lossChart"); svg.innerHTML = "";
+  const W = 760, H = 340, L = 56, R = 64, T = 16, B = 50, xM = s => L + s / 24414 * (W - L - R), yM = v => T + (12.5 - v) / (12.5 - 4) * (H - T - B);
+  axes(svg, W, H, L, R, T, B, 4, 12.5, [4, 6, 8, 10, 12], v => v, "training loss", [[0, "0"], [6000, "6k"], [12000, "12k"], [18000, "18k"], [24414, "24.4k"]], "training step (each step = 2,048 tokens)", xM, yM);
+  line(svg, [[L, yM(11.93)], [W - R, yM(11.93)]], css("--muted"), 1, "4 5");
+  svg.append(el("text", { x: W - R, y: yM(11.93) - 6, "text-anchor": "end", "font-size": 11 }, "uniform guess 11.93"));
+  for (const r of ["moe-1", "ff-1"]) {
+    line(svg, D.curves[r].loss.map(([s, v]) => [xM(s), yM(Math.max(4, Math.min(12.5, v)))]), css(COL[r]), 2.4);
+    const last = D.curves[r].loss.at(-1);
+    svg.append(el("text", { x: W - R + 8, y: yM(last[1]) + (r === "ff-1" ? 12 : -4), "text-anchor": "start", "font-size": 12, "font-weight": 600, style: `fill:${css(COL[r])}` }, f(last[1], 2)));
+  }
+}
+function evalChart() {
+  const svg = document.getElementById("evalChart"); svg.innerHTML = "";
+  const W = 760, H = 320, L = 64, R = 20, T = 16, B = 50, xM = s => L + s / 24414 * (W - L - R), yM = v => T + (3000 - v) / (3000 - 800) * (H - T - B);
+  axes(svg, W, H, L, R, T, B, 800, 3000, [1000, 1500, 2000, 2500, 3000], v => v.toLocaleString("en-US"), "FineWeb perplexity",
+       [[2000, "2k"], [8000, "8k"], [14000, "14k"], [20000, "20k"], [24414, "24.4k"]], "training step", xM, yM);
+  for (const r of ["moe-1", "ff-1"]) {
+    const pts = D.curves[r].evals.map(e => [xM(e[0]), yM(e[1])]); line(svg, pts, css(COL[r]), 2.4);
+    pts.forEach((p, i) => svg.append(el("circle", { cx: p[0], cy: p[1], r: i === pts.length - 1 ? 5.5 : 3.5, fill: i === pts.length - 1 ? css(COL[r]) : css("--surface"), stroke: css(COL[r]), "stroke-width": 2 })));
+    const e0 = D.curves[r].evals[0], e1 = D.curves[r].evals.at(-1);
+    svg.append(el("text", { x: xM(e0[0]) + 8, y: yM(e0[1]) - 8, "font-size": 12, "font-weight": 600, style: `fill:${css(COL[r])}` }, big(e0[1])));
+    svg.append(el("text", { x: xM(e1[0]) - 8, y: yM(e1[1]) + (r === "ff-1" ? 20 : -12), "text-anchor": "end", "font-size": 12, "font-weight": 600, style: `fill:${css(COL[r])}` }, big(e1[1])));
+  }
+}
+function probeChart() {
+  const svg = document.getElementById("probeChart"); svg.innerHTML = "";
+  const W = 760, H = 320, L = 56, R = 30, T = 16, B = 50, X = [L + 20, L + 220, L + 450, W - R - 30], yM = v => T + (12 - v) / 12 * (H - T - B);
+  axes(svg, W, H, L, R, T, B, 0, 12, [0, 2, 4, 6, 8, 10, 12], v => v, "probe answer loss", [[0, "0"], [1, "1M"], [2, "10M"], [3, "50M"]], "pretraining tokens", i => X[i], yM);
+  for (const r of ["moe-1", "ff-1"]) {
+    const pts = D.probes[r].map((p, i) => [X[i], yM(p.answer_nll)]); line(svg, pts, css(COL[r]), 2.6);
+    pts.forEach((p, i) => { svg.append(el("circle", { cx: p[0], cy: p[1], r: 5, fill: css("--surface"), stroke: css(COL[r]), "stroke-width": 2.5 }));
+      if (i > 0) svg.append(el("text", { x: p[0] + (i === 3 ? -6 : 8), y: p[1] + (r === "ff-1" ? 20 : -10), "text-anchor": i === 3 ? "end" : "start", "font-size": 12, "font-weight": 600, style: `fill:${css(COL[r])}` }, f(D.probes[r][i].answer_nll, 2))); });
+  }
+}
+function allChart() {
+  const svg = document.getElementById("allChart"); svg.innerHTML = "";
+  const runs = [...D.runs].sort((a, b) => a.fineweb - b.fineweb);
+  const W = 760, L = 150, R = 70, T = 8, rowH = 50, xM = v => L + v / 1900 * (W - L - R);
+  [0, 500, 1000, 1500].forEach(v => { svg.append(el("line", { x1: xM(v), x2: xM(v), y1: T, y2: T + rowH * runs.length, stroke: css("--rule") }));
+    svg.append(el("text", { x: xM(v), y: T + rowH * runs.length + 18, "text-anchor": "middle", "font-size": 12 }, v.toLocaleString("en-US"))); });
+  runs.forEach((r, i) => { const y = T + i * rowH + 12, kind = r.model.startsWith("fly") ? (r.run.includes("shuffled") ? "--eosin" : "--hema") : "--base";
+    svg.append(el("text", { x: L - 12, y: y + 18, "text-anchor": "end", "font-size": 13, style: `fill:${css("--ink")}` }, r.run));
+    svg.append(el("rect", { x: L, y, width: xM(r.fineweb) - L, height: 26, rx: 4, fill: css(kind), opacity: 0.9 }));
+    svg.append(el("text", { x: xM(r.fineweb) + 8, y: y + 18, "font-size": 13, "font-weight": 600, style: `fill:${css("--ink")}` }, big(r.fineweb))); });
+}
+function tables() {
+  const a = D.probes["ff-1"].at(-1), b = D.probes["moe-1"].at(-1);
+  const R = Object.fromEntries(D.runs.map(r => [r.run, r]));
+  const card = (name, title, desc, r, p) => `<div><h3>${title}</h3><p style="font-size:0.92rem;color:var(--muted);margin-bottom:10px">${desc}</p><dl>
+    <dt>Parameters</dt><dd>${f(r.params, 1)}M</dd><dt>Speed</dt><dd>${r.tps.toLocaleString("en-US")} tokens/s</dd><dt>GPU time</dt><dd>${f(r.gpuh, 1)} h</dd>
+    <dt>Peak memory</dt><dd>${f(r.gb, 1)} GB</dd><dt>Training loss (last 2k steps)</dt><dd>${f(D.curves[name].tail, 2)}</dd>
+    <dt>Probe answer loss</dt><dd>${f(p.answer_nll, 2)}</dd><dt>FineWeb perplexity</dt><dd>${big(r.fineweb)}</dd><dt>PMC perplexity</dt><dd>${big(r.pmc)}</dd></dl></div>`;
+  document.getElementById("duel").innerHTML =
+    card("ff-1", "ff-1 · feed-forward", "One brain; each token makes 3 synaptic hops through the wiring.", R["ff-1"], a) +
+    card("moe-1", "moe-1 · mixture of experts", "2 layers of attention + an expert brain with feed-forward neurons.", R["moe-1"], b);
+  document.getElementById("ansTable").innerHTML = D.gold.map((g, i) => { const x = D.answers["ff-1"]["50M"][i], y = D.answers["moe-1"]["50M"][i];
+    return `<tr><td class="${deva(g) ? "hindi" : ""}">${g}</td><td class="${deva(x) ? "hindi" : ""}">${x || "(empty)"}</td><td class="${deva(y) ? "hindi" : ""}">${y || "(empty)"}</td></tr>`; }).join("");
+  const cols = ["nll", "fineweb", "dolma", "pmc", "sangraha"], best = Object.fromEntries(cols.map(c => [c, Math.min(...D.runs.map(r => r[c]))]));
+  const order = ["gru", "transformer", "ff-1", "ff-1_seed2", "ff-1_shuffled", "moe-1", "moe-1_seed2", "moe-1_shuffled"];
+  document.getElementById("allTable").innerHTML = order.map((n, i) => { const r = R[n]; const kind = r.model.startsWith("fly") ? (n.includes("shuffled") ? "shuf" : "real") : "base";
+    const lab = { real: "real", shuf: "shuffled", base: "baseline" }[kind];
+    return `<tr class="${i === 2 || i === 5 ? "sep" : ""}"><td>${n}</td><td><span class="tag ${kind}">${lab}</span></td><td class="num">${f(r.params, 1)}M</td><td class="num">${r.tps.toLocaleString("en-US")}</td><td class="num">${f(r.gpuh, 1)}</td>` +
+      `<td class="num ${r.nll === best.nll ? "best" : ""}">${f(r.nll, 3)}</td><td class="num">${f(r.f1, 1)}%</td>` +
+      ["fineweb", "dolma", "pmc", "sangraha"].map(c => `<td class="num ${r[c] === best[c] ? "best" : ""}">${big(r[c])}</td>`).join("") + `</tr>`; }).join("");
+  const metrics = ["nll", "fineweb", "dolma", "pmc", "sangraha"];
+  document.getElementById("wiringTable").innerHTML = [["ff-1", "ff-1_shuffled"], ["ff-1_seed2", "ff-1_shuffled"], ["moe-1", "moe-1_shuffled"], ["moe-1_seed2", "moe-1_shuffled"]].map(([x, s], i) => {
+    let wins = 0; const cells = metrics.map(m => { const w = R[x][m] < R[s][m]; wins += w;
+      return `<td class="num" style="color:var(${w ? "--good" : "--eosin"})">${m === "nll" ? f(R[x][m], 3) : big(R[x][m])} ${w ? "✓" : "✗"}</td>`; }).join("");
+    return `<tr class="${i === 2 ? "sep" : ""}"><td>${x} vs ${s.replace("_shuffled", " shuffled")}</td>${cells}<td class="num"><b>${wins} / 5</b></td></tr>`; }).join("");
+  const s = D.samples["ff-1"]; document.getElementById("samples").innerHTML = Object.keys(s).map(p =>
+    `<div class="sample"><div class="prompt ${deva(p) ? "hindi" : ""}">${p}</div><div class="who">ff-1</div><div class="out ${deva(s[p]) ? "hindi" : ""}">…${s[p]}</div>` +
+    `<div class="who">moe-1</div><div class="out ${deva(D.samples["moe-1"][p]) ? "hindi" : ""}">…${D.samples["moe-1"][p]}</div></div>`).join("");
+}
+function drawAll() { lossChart(); evalChart(); probeChart(); allChart(); }
+tables(); drawAll();
+const mq = matchMedia("(prefers-color-scheme: dark)");
+mq.addEventListener ? mq.addEventListener("change", drawAll) : mq.addListener(drawAll);
+document.getElementById("themeBtn").addEventListener("click", () => { const r = document.documentElement;
+  const dark = r.dataset.theme ? r.dataset.theme === "dark" : mq.matches; r.dataset.theme = dark ? "light" : "dark"; drawAll(); });
+</script>
+</body>
+</html>

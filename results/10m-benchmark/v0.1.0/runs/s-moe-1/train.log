@@ -1,0 +1,607 @@
+10:30:50 preset s-moe-1: fly-brain MoE, 2 layers x 1 expert brains
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+10:30:55 connectome: 166,700 neurons, 6,242,085 connections (>= 5 syn), 18,926 live inputs, 1,314 descending outputs, 902 modulatory, 11,779 cell types, wiring=real
+10:31:00 pretrain: 114,501,396 parameters, 4,882 steps x 4 x 512 tokens x 1 GPUs x accum 1 = 0.01B tokens, lr 0.001
+10:31:00 pretrain data mix: fineweb 26.5%, dolma 11.8%, pmc 35.3%, sangraha 26.4%
+10:31:00 probe at 0 tokens: 150 steps x 4, lr 0.0003
+10:31:02 probe data: 669 chaii-hi training pairs, 300 XQuAD-hi test questions (fixed)
+/workspace/flymind/flymind.py:261: UserWarning: Sparse invariant checks are implicitly disabled. Memory errors (e.g. SEGFAULT) will occur when operating on a sparse tensor which violates the invariants, but checks incur performance overhead. To silence this warning, explicitly opt in or out. See `torch.sparse.check_sparse_tensor_invariants.__doc__` for guidance.  (Triggered internally at /__w/pytorch/pytorch/aten/src/ATen/Context.cpp:916.)
+  return torch.sparse.mm(torch.sparse_csr_tensor(S.crow, S.col, v.detach(), size=S.shape), a)
+/workspace/flymind/flymind.py:261: UserWarning: Sparse CSR tensor support is in beta state. If you miss a functionality in the sparse tensor support, please submit a feature request to https://github.com/pytorch/pytorch/issues. (Triggered internally at /__w/pytorch/pytorch/aten/src/ATen/SparseCsrTensorImpl.cpp:49.)
+  return torch.sparse.mm(torch.sparse_csr_tensor(S.crow, S.col, v.detach(), size=S.shape), a)
+10:38:23 probe 0: EM 0.0  F1 0.1  answer-NLL 11.064 (7 min)
+10:38:23 
+Fixed Hindi-QA teachability probe (train: chaii-hi, test: 300 XQuAD-hi; identical recipe at every checkpoint)
+
+| Pretraining tokens | EM % | F1 % | answer NLL | answer PPL |
+|---|---|---|---|---|
+| 0 (random init) | 0.0 | 0.1 | 11.064 | 63844.9 |
+10:38:39 pretrain step 1/4882 loss 11.9305 ppl 151821.5 lb 1.000 gnorm 9.34 lr 4.17e-05 4 tok/s  ETA 622.5 h
+10:38:56 pretrain step 10/4882 loss 11.6162 ppl 110880.0 lb 1.000 gnorm 3.80 lr 2.29e-04 43 tok/s  ETA 64.5 h
+10:39:16 pretrain step 20/4882 loss 11.7829 ppl 130995.7 lb 1.000 gnorm 1.37 lr 4.37e-04 83 tok/s  ETA 33.5 h
+10:39:36 pretrain step 30/4882 loss 11.7386 ppl 125311.1 lb 1.000 gnorm 1.62 lr 6.46e-04 119 tok/s  ETA 23.2 h
+10:39:55 pretrain step 40/4882 loss 11.7387 ppl 125334.9 lb 1.000 gnorm 1.44 lr 8.54e-04 153 tok/s  ETA 18.0 h
+10:40:15 pretrain step 50/4882 loss 11.5562 ppl 104423.9 lb 1.000 gnorm 2.68 lr 1.00e-03 184 tok/s  ETA 14.9 h
+10:40:35 pretrain step 60/4882 loss 11.6379 ppl 113314.7 lb 1.000 gnorm 1.77 lr 1.00e-03 214 tok/s  ETA 12.8 h
+10:40:54 pretrain step 70/4882 loss 11.6130 ppl 110520.3 lb 1.000 gnorm 1.76 lr 1.00e-03 241 tok/s  ETA 11.4 h
+10:41:14 pretrain step 80/4882 loss 11.5278 ppl 101498.2 lb 1.000 gnorm 2.08 lr 9.99e-04 267 tok/s  ETA 10.2 h
+10:41:34 pretrain step 90/4882 loss 11.3432 ppl 84388.7 lb 1.000 gnorm 2.97 lr 9.99e-04 291 tok/s  ETA 9.4 h
+10:41:53 pretrain step 100/4882 loss 11.3911 ppl 88532.7 lb 1.000 gnorm 2.45 lr 9.99e-04 313 tok/s  ETA 8.7 h
+10:42:13 pretrain step 110/4882 loss 11.2327 ppl 75564.2 lb 1.000 gnorm 3.11 lr 9.99e-04 335 tok/s  ETA 8.1 h
+10:42:33 pretrain step 120/4882 loss 11.3273 ppl 83054.5 lb 1.000 gnorm 2.41 lr 9.99e-04 355 tok/s  ETA 7.6 h
+10:42:52 pretrain step 130/4882 loss 11.1179 ppl 67367.4 lb 1.000 gnorm 3.25 lr 9.98e-04 374 tok/s  ETA 7.2 h
+10:43:12 pretrain step 140/4882 loss 10.8917 ppl 53729.0 lb 1.000 gnorm 4.05 lr 9.98e-04 391 tok/s  ETA 6.9 h
+10:43:32 pretrain step 150/4882 loss 10.8288 ppl 50454.7 lb 1.000 gnorm 4.10 lr 9.98e-04 408 tok/s  ETA 6.6 h
+10:43:51 pretrain step 160/4882 loss 10.8103 ppl 49527.1 lb 1.000 gnorm 3.92 lr 9.98e-04 425 tok/s  ETA 6.3 h
+10:44:11 pretrain step 170/4882 loss 10.7253 ppl 45492.6 lb 1.000 gnorm 4.02 lr 9.97e-04 440 tok/s  ETA 6.1 h
+10:44:31 pretrain step 180/4882 loss 10.3230 ppl 30424.2 lb 1.000 gnorm 5.32 lr 9.97e-04 455 tok/s  ETA 5.9 h
+10:44:50 pretrain step 190/4882 loss 10.2678 ppl 28790.0 lb 1.000 gnorm 5.29 lr 9.97e-04 468 tok/s  ETA 5.7 h
+10:45:10 pretrain step 200/4882 loss 10.3836 ppl 32324.4 lb 1.000 gnorm 4.61 lr 9.96e-04 482 tok/s  ETA 5.5 h
+10:45:31 pretrain step 210/4882 loss 9.4677 ppl 12934.9 lb 1.000 gnorm 7.53 lr 9.96e-04 493 tok/s  ETA 5.4 h
+10:45:51 pretrain step 220/4882 loss 10.0292 ppl 22679.5 lb 1.000 gnorm 5.34 lr 9.95e-04 506 tok/s  ETA 5.2 h
+10:46:10 pretrain step 230/4882 loss 9.6107 ppl 14924.1 lb 1.000 gnorm 6.34 lr 9.95e-04 517 tok/s  ETA 5.1 h
+10:46:30 pretrain step 240/4882 loss 9.6739 ppl 15896.8 lb 1.000 gnorm 5.86 lr 9.95e-04 528 tok/s  ETA 5.0 h
+10:46:50 pretrain step 250/4882 loss 9.0133 ppl 8211.6 lb 1.000 gnorm 7.68 lr 9.94e-04 539 tok/s  ETA 4.9 h
+10:46:58 held-out perplexity: fineweb 16803.40  dolma 17853.57  pmc 14051.07  sangraha 9168.72
+10:47:17 pretrain step 260/4882 loss 9.8124 ppl 18259.2 lb 1.000 gnorm 4.81 lr 9.94e-04 545 tok/s  ETA 4.8 h
+10:47:37 pretrain step 270/4882 loss 9.3233 ppl 11196.2 lb 1.000 gnorm 6.09 lr 9.93e-04 554 tok/s  ETA 4.7 h
+10:47:57 pretrain step 280/4882 loss 9.0545 ppl 8557.3 lb 1.000 gnorm 6.86 lr 9.93e-04 564 tok/s  ETA 4.6 h
+10:48:16 pretrain step 290/4882 loss 9.0481 ppl 8502.3 lb 1.000 gnorm 6.64 lr 9.92e-04 573 tok/s  ETA 4.6 h
+10:48:36 pretrain step 300/4882 loss 8.7108 ppl 6068.3 lb 1.000 gnorm 6.20 lr 9.92e-04 582 tok/s  ETA 4.5 h
+10:48:56 pretrain step 310/4882 loss 7.6782 ppl 2160.7 lb 1.000 gnorm 7.77 lr 9.91e-04 590 tok/s  ETA 4.4 h
+10:49:15 pretrain step 320/4882 loss 8.0226 ppl 3049.2 lb 1.000 gnorm 5.83 lr 9.90e-04 598 tok/s  ETA 4.3 h
+10:49:35 pretrain step 330/4882 loss 8.3589 ppl 4267.9 lb 1.000 gnorm 4.34 lr 9.90e-04 606 tok/s  ETA 4.3 h
+10:49:54 pretrain step 340/4882 loss 8.7152 ppl 6094.9 lb 1.000 gnorm 2.04 lr 9.89e-04 614 tok/s  ETA 4.2 h
+10:50:14 pretrain step 350/4882 loss 7.8061 ppl 2455.5 lb 1.000 gnorm 4.83 lr 9.89e-04 621 tok/s  ETA 4.2 h
+10:50:34 pretrain step 360/4882 loss 7.9290 ppl 2776.7 lb 1.000 gnorm 2.15 lr 9.88e-04 628 tok/s  ETA 4.1 h
+10:50:53 pretrain step 370/4882 loss 7.5421 ppl 1885.7 lb 1.000 gnorm 2.54 lr 9.87e-04 635 tok/s  ETA 4.0 h
+10:51:13 pretrain step 380/4882 loss 7.7492 ppl 2319.6 lb 1.000 gnorm 1.55 lr 9.87e-04 641 tok/s  ETA 4.0 h
+10:51:33 pretrain step 390/4882 loss 7.9670 ppl 2884.3 lb 1.000 gnorm 0.47 lr 9.86e-04 648 tok/s  ETA 3.9 h
+10:51:52 pretrain step 400/4882 loss 7.4988 ppl 1805.9 lb 1.000 gnorm 2.94 lr 9.85e-04 654 tok/s  ETA 3.9 h
+10:52:14 pretrain step 410/4882 loss 7.4523 ppl 1723.8 lb 1.000 gnorm 0.78 lr 9.84e-04 659 tok/s  ETA 3.9 h
+10:52:33 pretrain step 420/4882 loss 8.2659 ppl 3888.8 lb 1.000 gnorm 1.67 lr 9.84e-04 665 tok/s  ETA 3.8 h
+10:52:53 pretrain step 430/4882 loss 7.4497 ppl 1719.3 lb 1.000 gnorm 0.28 lr 9.83e-04 670 tok/s  ETA 3.8 h
+10:53:13 pretrain step 440/4882 loss 7.2289 ppl 1378.7 lb 1.000 gnorm 1.95 lr 9.82e-04 676 tok/s  ETA 3.7 h
+10:53:32 pretrain step 450/4882 loss 7.7773 ppl 2385.8 lb 1.000 gnorm 0.35 lr 9.81e-04 681 tok/s  ETA 3.7 h
+10:53:52 pretrain step 460/4882 loss 7.6201 ppl 2038.8 lb 1.000 gnorm 1.28 lr 9.80e-04 686 tok/s  ETA 3.7 h
+10:54:12 pretrain step 470/4882 loss 5.8954 ppl 363.4 lb 1.000 gnorm 3.21 lr 9.80e-04 691 tok/s  ETA 3.6 h
+10:54:31 pretrain step 480/4882 loss 7.4774 ppl 1767.6 lb 1.000 gnorm 0.46 lr 9.79e-04 696 tok/s  ETA 3.6 h
+10:54:50 pretrain: milestone 1M tokens -> runs_bench/s-moe-1/pretrain/milestone_1M.pt
+10:54:50 probe at 1M tokens: 150 steps x 4, lr 0.0003
+11:05:50 probe 1M: EM 0.0  F1 0.0  answer-NLL 5.159 (11 min)
+11:05:50 
+Fixed Hindi-QA teachability probe (train: chaii-hi, test: 300 XQuAD-hi; identical recipe at every checkpoint)
+
+| Pretraining tokens | EM % | F1 % | answer NLL | answer PPL |
+|---|---|---|---|---|
+| 0 (random init) | 0.0 | 0.1 | 11.064 | 63844.9 |
+| 1M | 0.0 | 0.0 | 5.159 | 174.0 |
+11:05:52 pretrain step 490/4882 loss 6.2900 ppl 539.1 lb 1.000 gnorm 3.29 lr 9.78e-04 480 tok/s  ETA 5.2 h
+11:06:12 pretrain step 500/4882 loss 7.4850 ppl 1781.1 lb 1.000 gnorm 0.36 lr 9.77e-04 485 tok/s  ETA 5.1 h
+11:06:16 held-out perplexity: fineweb 4472.48  dolma 5016.81  pmc 2680.49  sangraha 207.11
+11:06:35 pretrain step 510/4882 loss 6.4127 ppl 609.6 lb 1.000 gnorm 1.94 lr 9.76e-04 489 tok/s  ETA 5.1 h
+11:06:55 pretrain step 520/4882 loss 6.7762 ppl 876.7 lb 1.000 gnorm 10.29 lr 9.75e-04 494 tok/s  ETA 5.0 h
+11:07:15 pretrain step 530/4882 loss 7.5253 ppl 1854.3 lb 1.000 gnorm 0.27 lr 9.74e-04 499 tok/s  ETA 5.0 h
+11:07:34 pretrain step 540/4882 loss 8.6892 ppl 5938.4 lb 1.000 gnorm 0.23 lr 9.73e-04 504 tok/s  ETA 4.9 h
+11:07:54 pretrain step 550/4882 loss 6.9341 ppl 1026.7 lb 1.000 gnorm 0.43 lr 9.72e-04 509 tok/s  ETA 4.8 h
+11:08:14 pretrain step 560/4882 loss 7.8918 ppl 2675.4 lb 1.000 gnorm 16.54 lr 9.71e-04 513 tok/s  ETA 4.8 h
+11:08:33 pretrain step 570/4882 loss 5.5442 ppl 255.7 lb 1.000 gnorm 2.18 lr 9.70e-04 518 tok/s  ETA 4.7 h
+11:08:53 pretrain step 580/4882 loss 6.3453 ppl 569.8 lb 1.000 gnorm 1.43 lr 9.69e-04 522 tok/s  ETA 4.7 h
+11:09:13 pretrain step 590/4882 loss 6.8930 ppl 985.4 lb 1.000 gnorm 0.27 lr 9.68e-04 527 tok/s  ETA 4.6 h
+11:09:32 pretrain step 600/4882 loss 8.4622 ppl 4732.5 lb 1.000 gnorm 1.76 lr 9.67e-04 531 tok/s  ETA 4.6 h
+11:09:54 pretrain step 610/4882 loss 7.4413 ppl 1705.0 lb 1.000 gnorm 0.12 lr 9.66e-04 535 tok/s  ETA 4.5 h
+11:10:13 pretrain step 620/4882 loss 6.4601 ppl 639.1 lb 1.000 gnorm 0.95 lr 9.65e-04 539 tok/s  ETA 4.5 h
+11:10:33 pretrain step 630/4882 loss 6.7207 ppl 829.4 lb 1.000 gnorm 0.56 lr 9.64e-04 544 tok/s  ETA 4.4 h
+11:10:53 pretrain step 640/4882 loss 6.2521 ppl 519.1 lb 1.000 gnorm 1.68 lr 9.62e-04 548 tok/s  ETA 4.4 h
+11:11:12 pretrain step 650/4882 loss 7.4233 ppl 1674.6 lb 1.000 gnorm 7.15 lr 9.61e-04 552 tok/s  ETA 4.4 h
+11:11:32 pretrain step 660/4882 loss 7.8603 ppl 2592.4 lb 1.000 gnorm 1.11 lr 9.60e-04 556 tok/s  ETA 4.3 h
+11:11:52 pretrain step 670/4882 loss 6.7564 ppl 859.6 lb 1.000 gnorm 0.45 lr 9.59e-04 560 tok/s  ETA 4.3 h
+11:12:11 pretrain step 680/4882 loss 8.1612 ppl 3502.4 lb 1.000 gnorm 1.54 lr 9.58e-04 563 tok/s  ETA 4.2 h
+11:12:31 pretrain step 690/4882 loss 5.5599 ppl 259.8 lb 1.000 gnorm 1.18 lr 9.56e-04 567 tok/s  ETA 4.2 h
+11:12:51 pretrain step 700/4882 loss 7.0935 ppl 1204.1 lb 1.000 gnorm 0.91 lr 9.55e-04 571 tok/s  ETA 4.2 h
+11:13:11 pretrain step 710/4882 loss 6.8191 ppl 915.2 lb 1.000 gnorm 1.47 lr 9.54e-04 575 tok/s  ETA 4.1 h
+11:13:30 pretrain step 720/4882 loss 7.6179 ppl 2034.2 lb 1.000 gnorm 1.05 lr 9.53e-04 578 tok/s  ETA 4.1 h
+11:13:50 pretrain step 730/4882 loss 4.5028 ppl 90.3 lb 1.000 gnorm 2.10 lr 9.51e-04 582 tok/s  ETA 4.1 h
+11:14:10 pretrain step 740/4882 loss 5.9158 ppl 370.8 lb 1.000 gnorm 2.91 lr 9.50e-04 585 tok/s  ETA 4.0 h
+11:14:29 pretrain step 750/4882 loss 7.2108 ppl 1354.0 lb 1.000 gnorm 1.77 lr 9.49e-04 589 tok/s  ETA 4.0 h
+11:14:33 held-out perplexity: fineweb 4780.07  dolma 5466.86  pmc 2886.01  sangraha 95.87
+11:14:53 pretrain step 760/4882 loss 7.1321 ppl 1251.5 lb 1.000 gnorm 0.76 lr 9.47e-04 591 tok/s  ETA 4.0 h
+11:15:13 pretrain step 770/4882 loss 6.9525 ppl 1045.8 lb 1.000 gnorm 0.77 lr 9.46e-04 594 tok/s  ETA 3.9 h
+11:15:32 pretrain step 780/4882 loss 7.1944 ppl 1332.0 lb 1.000 gnorm 0.18 lr 9.44e-04 598 tok/s  ETA 3.9 h
+11:15:52 pretrain step 790/4882 loss 7.4259 ppl 1678.8 lb 1.000 gnorm 0.64 lr 9.43e-04 601 tok/s  ETA 3.9 h
+11:16:12 pretrain step 800/4882 loss 6.3436 ppl 568.9 lb 1.000 gnorm 0.52 lr 9.42e-04 604 tok/s  ETA 3.8 h
+11:16:33 pretrain step 810/4882 loss 7.3087 ppl 1493.3 lb 1.000 gnorm 0.43 lr 9.40e-04 607 tok/s  ETA 3.8 h
+11:16:53 pretrain step 820/4882 loss 7.3574 ppl 1567.8 lb 1.000 gnorm 0.21 lr 9.39e-04 610 tok/s  ETA 3.8 h
+11:17:12 pretrain step 830/4882 loss 7.2853 ppl 1458.8 lb 1.000 gnorm 3.07 lr 9.37e-04 613 tok/s  ETA 3.8 h
+11:17:32 pretrain step 840/4882 loss 6.3470 ppl 570.8 lb 1.000 gnorm 0.18 lr 9.36e-04 616 tok/s  ETA 3.7 h
+11:17:52 pretrain step 850/4882 loss 6.8191 ppl 915.1 lb 1.000 gnorm 0.32 lr 9.34e-04 619 tok/s  ETA 3.7 h
+11:18:11 pretrain step 860/4882 loss 7.1160 ppl 1231.5 lb 1.000 gnorm 1.00 lr 9.33e-04 622 tok/s  ETA 3.7 h
+11:18:31 pretrain step 870/4882 loss 7.5163 ppl 1837.8 lb 1.000 gnorm 0.33 lr 9.31e-04 625 tok/s  ETA 3.7 h
+11:18:51 pretrain step 880/4882 loss 4.2459 ppl 69.8 lb 1.000 gnorm 1.23 lr 9.30e-04 628 tok/s  ETA 3.6 h
+11:19:10 pretrain step 890/4882 loss 6.7287 ppl 836.1 lb 1.000 gnorm 2.95 lr 9.28e-04 631 tok/s  ETA 3.6 h
+11:19:30 pretrain step 900/4882 loss 7.5140 ppl 1833.5 lb 1.000 gnorm 0.82 lr 9.27e-04 633 tok/s  ETA 3.6 h
+11:19:50 pretrain step 910/4882 loss 7.2394 ppl 1393.3 lb 1.000 gnorm 0.56 lr 9.25e-04 636 tok/s  ETA 3.6 h
+11:20:09 pretrain step 920/4882 loss 6.6076 ppl 740.7 lb 1.000 gnorm 0.82 lr 9.23e-04 639 tok/s  ETA 3.5 h
+11:20:29 pretrain step 930/4882 loss 7.1717 ppl 1302.0 lb 1.000 gnorm 0.24 lr 9.22e-04 641 tok/s  ETA 3.5 h
+11:20:49 pretrain step 940/4882 loss 7.2994 ppl 1479.4 lb 1.000 gnorm 0.64 lr 9.20e-04 644 tok/s  ETA 3.5 h
+11:21:09 pretrain step 950/4882 loss 7.1468 ppl 1270.1 lb 1.000 gnorm 0.73 lr 9.18e-04 647 tok/s  ETA 3.5 h
+11:21:28 pretrain step 960/4882 loss 7.7158 ppl 2243.5 lb 1.000 gnorm 0.26 lr 9.17e-04 649 tok/s  ETA 3.4 h
+11:21:48 pretrain step 970/4882 loss 6.8371 ppl 931.7 lb 1.000 gnorm 0.20 lr 9.15e-04 652 tok/s  ETA 3.4 h
+11:22:08 pretrain step 980/4882 loss 7.2874 ppl 1461.8 lb 1.000 gnorm 0.32 lr 9.13e-04 654 tok/s  ETA 3.4 h
+11:22:27 pretrain step 990/4882 loss 7.5573 ppl 1914.6 lb 1.000 gnorm 1.00 lr 9.12e-04 657 tok/s  ETA 3.4 h
+11:22:47 pretrain step 1000/4882 loss 6.7702 ppl 871.5 lb 1.000 gnorm 1.10 lr 9.10e-04 659 tok/s  ETA 3.4 h
+11:22:53 held-out perplexity: fineweb 4117.35  dolma 4630.17  pmc 2274.24  sangraha 81.88
+11:23:12 pretrain step 1010/4882 loss 7.2608 ppl 1423.4 lb 1.000 gnorm 0.76 lr 9.08e-04 660 tok/s  ETA 3.3 h
+11:23:32 pretrain step 1020/4882 loss 7.5741 ppl 1947.1 lb 1.000 gnorm 0.26 lr 9.06e-04 663 tok/s  ETA 3.3 h
+11:23:52 pretrain step 1030/4882 loss 6.1639 ppl 475.3 lb 1.000 gnorm 0.86 lr 9.05e-04 665 tok/s  ETA 3.3 h
+11:24:11 pretrain step 1040/4882 loss 6.1073 ppl 449.1 lb 1.000 gnorm 0.70 lr 9.03e-04 667 tok/s  ETA 3.3 h
+11:24:31 pretrain step 1050/4882 loss 7.4176 ppl 1665.1 lb 1.000 gnorm 0.73 lr 9.01e-04 670 tok/s  ETA 3.3 h
+11:24:51 pretrain step 1060/4882 loss 6.6629 ppl 782.8 lb 1.000 gnorm 0.21 lr 8.99e-04 672 tok/s  ETA 3.2 h
+11:25:10 pretrain step 1070/4882 loss 4.3455 ppl 77.1 lb 1.000 gnorm 1.81 lr 8.97e-04 674 tok/s  ETA 3.2 h
+11:25:30 pretrain step 1080/4882 loss 4.4562 ppl 86.2 lb 1.000 gnorm 0.58 lr 8.96e-04 676 tok/s  ETA 3.2 h
+11:25:50 pretrain step 1090/4882 loss 6.9993 ppl 1095.9 lb 1.000 gnorm 0.13 lr 8.94e-04 679 tok/s  ETA 3.2 h
+11:26:09 pretrain step 1100/4882 loss 6.6835 ppl 799.1 lb 1.000 gnorm 0.36 lr 8.92e-04 681 tok/s  ETA 3.2 h
+11:26:29 pretrain step 1110/4882 loss 7.0630 ppl 1167.9 lb 1.000 gnorm 0.63 lr 8.90e-04 683 tok/s  ETA 3.1 h
+11:26:49 pretrain step 1120/4882 loss 8.6908 ppl 5947.7 lb 1.000 gnorm 2.55 lr 8.88e-04 685 tok/s  ETA 3.1 h
+11:27:08 pretrain step 1130/4882 loss 5.6763 ppl 291.9 lb 1.000 gnorm 0.97 lr 8.86e-04 687 tok/s  ETA 3.1 h
+11:27:28 pretrain step 1140/4882 loss 7.4220 ppl 1672.5 lb 1.000 gnorm 0.59 lr 8.84e-04 689 tok/s  ETA 3.1 h
+11:27:48 pretrain step 1150/4882 loss 6.1142 ppl 452.2 lb 1.000 gnorm 0.57 lr 8.82e-04 691 tok/s  ETA 3.1 h
+11:28:07 pretrain step 1160/4882 loss 7.4058 ppl 1645.5 lb 1.000 gnorm 0.21 lr 8.80e-04 693 tok/s  ETA 3.1 h
+11:28:27 pretrain step 1170/4882 loss 5.3587 ppl 212.5 lb 1.000 gnorm 0.36 lr 8.78e-04 695 tok/s  ETA 3.0 h
+11:28:47 pretrain step 1180/4882 loss 4.4187 ppl 83.0 lb 1.000 gnorm 0.82 lr 8.76e-04 697 tok/s  ETA 3.0 h
+11:29:06 pretrain step 1190/4882 loss 7.5540 ppl 1908.4 lb 1.000 gnorm 0.44 lr 8.74e-04 699 tok/s  ETA 3.0 h
+11:29:26 pretrain step 1200/4882 loss 7.1718 ppl 1302.2 lb 1.000 gnorm 3.95 lr 8.72e-04 701 tok/s  ETA 3.0 h
+11:29:47 pretrain step 1210/4882 loss 5.9921 ppl 400.2 lb 1.000 gnorm 1.70 lr 8.70e-04 702 tok/s  ETA 3.0 h
+11:30:07 pretrain step 1220/4882 loss 6.8469 ppl 941.0 lb 1.000 gnorm 0.65 lr 8.68e-04 704 tok/s  ETA 3.0 h
+11:30:10 pretrain: milestone 2.5M tokens -> runs_bench/s-moe-1/pretrain/milestone_2.5M.pt
+11:30:10 probe at 2.5M tokens: 150 steps x 4, lr 0.0003
+11:36:03 probe 2.5M: EM 0.0  F1 0.0  answer-NLL 4.543 (6 min)
+11:36:03 
+Fixed Hindi-QA teachability probe (train: chaii-hi, test: 300 XQuAD-hi; identical recipe at every checkpoint)
+
+| Pretraining tokens | EM % | F1 % | answer NLL | answer PPL |
+|---|---|---|---|---|
+| 0 (random init) | 0.0 | 0.1 | 11.064 | 63844.9 |
+| 1M | 0.0 | 0.0 | 5.159 | 174.0 |
+| 2.5M | 0.0 | 0.0 | 4.543 | 94.0 |
+11:36:21 pretrain step 1230/4882 loss 6.8086 ppl 905.6 lb 1.000 gnorm 0.62 lr 8.66e-04 642 tok/s  ETA 3.2 h
+11:36:40 pretrain step 1240/4882 loss 4.1650 ppl 64.4 lb 1.000 gnorm 0.64 lr 8.64e-04 644 tok/s  ETA 3.2 h
+11:37:00 pretrain step 1250/4882 loss 5.4227 ppl 226.5 lb 1.000 gnorm 1.83 lr 8.62e-04 646 tok/s  ETA 3.2 h
+11:37:04 held-out perplexity: fineweb 3735.33  dolma 4181.10  pmc 2133.28  sangraha 78.40
+11:37:24 pretrain step 1260/4882 loss 7.6461 ppl 2092.4 lb 1.000 gnorm 2.02 lr 8.60e-04 648 tok/s  ETA 3.2 h
+11:37:43 pretrain step 1270/4882 loss 7.2409 ppl 1395.4 lb 1.000 gnorm 0.56 lr 8.58e-04 650 tok/s  ETA 3.2 h
+11:38:03 pretrain step 1280/4882 loss 7.6076 ppl 2013.4 lb 1.000 gnorm 0.18 lr 8.56e-04 652 tok/s  ETA 3.1 h
+11:38:23 pretrain step 1290/4882 loss 7.1172 ppl 1233.0 lb 1.000 gnorm 0.62 lr 8.54e-04 653 tok/s  ETA 3.1 h
+11:38:42 pretrain step 1300/4882 loss 8.7176 ppl 6109.4 lb 1.000 gnorm 1.87 lr 8.52e-04 655 tok/s  ETA 3.1 h
+11:39:02 pretrain step 1310/4882 loss 6.8894 ppl 981.8 lb 1.000 gnorm 1.26 lr 8.49e-04 657 tok/s  ETA 3.1 h
+11:39:22 pretrain step 1320/4882 loss 7.7929 ppl 2423.3 lb 1.000 gnorm 0.58 lr 8.47e-04 659 tok/s  ETA 3.1 h
+11:39:41 pretrain step 1330/4882 loss 6.1177 ppl 453.8 lb 1.000 gnorm 0.24 lr 8.45e-04 661 tok/s  ETA 3.1 h
+11:40:01 pretrain step 1340/4882 loss 7.1433 ppl 1265.6 lb 1.000 gnorm 0.94 lr 8.43e-04 663 tok/s  ETA 3.0 h
+11:40:21 pretrain step 1350/4882 loss 7.6783 ppl 2161.0 lb 1.000 gnorm 1.85 lr 8.41e-04 664 tok/s  ETA 3.0 h
+11:40:40 pretrain step 1360/4882 loss 6.8626 ppl 955.8 lb 1.000 gnorm 0.43 lr 8.38e-04 666 tok/s  ETA 3.0 h
+11:41:00 pretrain step 1370/4882 loss 5.8272 ppl 339.4 lb 1.000 gnorm 1.33 lr 8.36e-04 668 tok/s  ETA 3.0 h
+11:41:20 pretrain step 1380/4882 loss 7.3605 ppl 1572.6 lb 1.000 gnorm 0.22 lr 8.34e-04 670 tok/s  ETA 3.0 h
+11:41:39 pretrain step 1390/4882 loss 7.2832 ppl 1455.6 lb 1.000 gnorm 0.28 lr 8.32e-04 671 tok/s  ETA 3.0 h
+11:41:59 pretrain step 1400/4882 loss 7.4385 ppl 1700.2 lb 1.000 gnorm 0.38 lr 8.29e-04 673 tok/s  ETA 2.9 h
+11:42:20 pretrain step 1410/4882 loss 4.3689 ppl 79.0 lb 1.000 gnorm 0.31 lr 8.27e-04 675 tok/s  ETA 2.9 h
+11:42:40 pretrain step 1420/4882 loss 6.1505 ppl 468.9 lb 1.000 gnorm 0.32 lr 8.25e-04 676 tok/s  ETA 2.9 h
+11:43:00 pretrain step 1430/4882 loss 7.6351 ppl 2069.6 lb 1.000 gnorm 0.30 lr 8.23e-04 678 tok/s  ETA 2.9 h
+11:43:19 pretrain step 1440/4882 loss 5.6391 ppl 281.2 lb 1.000 gnorm 0.55 lr 8.20e-04 680 tok/s  ETA 2.9 h
+11:43:39 pretrain step 1450/4882 loss 4.1966 ppl 66.5 lb 1.000 gnorm 0.49 lr 8.18e-04 681 tok/s  ETA 2.9 h
+11:43:59 pretrain step 1460/4882 loss 7.0817 ppl 1190.0 lb 1.000 gnorm 0.54 lr 8.16e-04 683 tok/s  ETA 2.9 h
+11:44:18 pretrain step 1470/4882 loss 6.4176 ppl 612.5 lb 1.000 gnorm 0.81 lr 8.13e-04 684 tok/s  ETA 2.8 h
+11:44:38 pretrain step 1480/4882 loss 4.9721 ppl 144.3 lb 1.000 gnorm 1.36 lr 8.11e-04 686 tok/s  ETA 2.8 h
+11:44:58 pretrain step 1490/4882 loss 7.7326 ppl 2281.5 lb 1.000 gnorm 0.41 lr 8.09e-04 688 tok/s  ETA 2.8 h
+11:45:17 pretrain step 1500/4882 loss 7.8175 ppl 2483.6 lb 1.000 gnorm 0.17 lr 8.06e-04 689 tok/s  ETA 2.8 h
+11:45:21 held-out perplexity: fineweb 3428.26  dolma 3781.08  pmc 2011.57  sangraha 76.33
+11:45:41 pretrain step 1510/4882 loss 7.5859 ppl 1970.2 lb 1.000 gnorm 0.54 lr 8.04e-04 690 tok/s  ETA 2.8 h
+11:46:01 pretrain step 1520/4882 loss 7.4488 ppl 1717.8 lb 1.000 gnorm 0.37 lr 8.01e-04 692 tok/s  ETA 2.8 h
+11:46:20 pretrain step 1530/4882 loss 7.3907 ppl 1620.8 lb 1.000 gnorm 0.16 lr 7.99e-04 693 tok/s  ETA 2.8 h
+11:46:40 pretrain step 1540/4882 loss 7.5721 ppl 1943.3 lb 1.000 gnorm 0.81 lr 7.97e-04 695 tok/s  ETA 2.7 h
+11:47:00 pretrain step 1550/4882 loss 6.9648 ppl 1058.7 lb 1.000 gnorm 0.15 lr 7.94e-04 696 tok/s  ETA 2.7 h
+11:47:19 pretrain step 1560/4882 loss 6.6504 ppl 773.1 lb 1.000 gnorm 0.18 lr 7.92e-04 698 tok/s  ETA 2.7 h
+11:47:39 pretrain step 1570/4882 loss 6.6646 ppl 784.2 lb 1.000 gnorm 0.26 lr 7.89e-04 699 tok/s  ETA 2.7 h
+11:47:59 pretrain step 1580/4882 loss 6.9206 ppl 1013.0 lb 1.000 gnorm 0.13 lr 7.87e-04 700 tok/s  ETA 2.7 h
+11:48:19 pretrain step 1590/4882 loss 6.7434 ppl 848.4 lb 1.000 gnorm 3.46 lr 7.84e-04 702 tok/s  ETA 2.7 h
+11:48:38 pretrain step 1600/4882 loss 6.5983 ppl 733.8 lb 1.000 gnorm 0.28 lr 7.82e-04 703 tok/s  ETA 2.7 h
+11:49:00 pretrain step 1610/4882 loss 6.5763 ppl 717.9 lb 1.000 gnorm 0.23 lr 7.79e-04 705 tok/s  ETA 2.6 h
+11:49:19 pretrain step 1620/4882 loss 7.3513 ppl 1558.3 lb 1.000 gnorm 0.43 lr 7.77e-04 706 tok/s  ETA 2.6 h
+11:49:39 pretrain step 1630/4882 loss 6.6483 ppl 771.5 lb 1.000 gnorm 0.96 lr 7.74e-04 707 tok/s  ETA 2.6 h
+11:49:59 pretrain step 1640/4882 loss 6.2521 ppl 519.1 lb 1.000 gnorm 0.59 lr 7.72e-04 709 tok/s  ETA 2.6 h
+11:50:18 pretrain step 1650/4882 loss 5.9750 ppl 393.5 lb 1.000 gnorm 0.88 lr 7.69e-04 710 tok/s  ETA 2.6 h
+11:50:38 pretrain step 1660/4882 loss 7.5064 ppl 1819.7 lb 1.000 gnorm 0.51 lr 7.67e-04 711 tok/s  ETA 2.6 h
+11:50:58 pretrain step 1670/4882 loss 6.7350 ppl 841.4 lb 1.000 gnorm 0.46 lr 7.64e-04 713 tok/s  ETA 2.6 h
+11:51:17 pretrain step 1680/4882 loss 6.8968 ppl 989.1 lb 1.000 gnorm 0.74 lr 7.62e-04 714 tok/s  ETA 2.6 h
+11:51:37 pretrain step 1690/4882 loss 6.1398 ppl 463.9 lb 1.000 gnorm 0.92 lr 7.59e-04 715 tok/s  ETA 2.5 h
+11:51:57 pretrain step 1700/4882 loss 5.5438 ppl 255.7 lb 1.000 gnorm 0.16 lr 7.57e-04 717 tok/s  ETA 2.5 h
+11:52:16 pretrain step 1710/4882 loss 4.1768 ppl 65.2 lb 1.000 gnorm 0.30 lr 7.54e-04 718 tok/s  ETA 2.5 h
+11:52:36 pretrain step 1720/4882 loss 7.2099 ppl 1352.8 lb 1.000 gnorm 0.65 lr 7.51e-04 719 tok/s  ETA 2.5 h
+11:52:56 pretrain step 1730/4882 loss 6.0990 ppl 445.4 lb 1.000 gnorm 0.52 lr 7.49e-04 721 tok/s  ETA 2.5 h
+11:53:15 pretrain step 1740/4882 loss 6.8989 ppl 991.2 lb 1.000 gnorm 0.87 lr 7.46e-04 722 tok/s  ETA 2.5 h
+11:53:35 pretrain step 1750/4882 loss 6.0973 ppl 444.7 lb 1.000 gnorm 1.11 lr 7.44e-04 723 tok/s  ETA 2.5 h
+11:53:39 held-out perplexity: fineweb 3411.90  dolma 3888.18  pmc 2086.88  sangraha 72.49
+11:53:59 pretrain step 1760/4882 loss 6.3728 ppl 585.7 lb 1.000 gnorm 0.84 lr 7.41e-04 724 tok/s  ETA 2.5 h
+11:54:18 pretrain step 1770/4882 loss 7.9079 ppl 2718.8 lb 1.000 gnorm 1.54 lr 7.38e-04 725 tok/s  ETA 2.4 h
+11:54:38 pretrain step 1780/4882 loss 7.2586 ppl 1420.3 lb 1.000 gnorm 0.60 lr 7.36e-04 726 tok/s  ETA 2.4 h
+11:54:58 pretrain step 1790/4882 loss 6.8963 ppl 988.6 lb 1.000 gnorm 0.24 lr 7.33e-04 728 tok/s  ETA 2.4 h
+11:55:17 pretrain step 1800/4882 loss 7.8549 ppl 2578.4 lb 1.000 gnorm 0.67 lr 7.30e-04 729 tok/s  ETA 2.4 h
+11:55:39 pretrain step 1810/4882 loss 6.1553 ppl 471.2 lb 1.000 gnorm 0.17 lr 7.28e-04 730 tok/s  ETA 2.4 h
+11:55:58 pretrain step 1820/4882 loss 5.3263 ppl 205.7 lb 1.000 gnorm 0.37 lr 7.25e-04 731 tok/s  ETA 2.4 h
+11:56:18 pretrain step 1830/4882 loss 4.2574 ppl 70.6 lb 1.000 gnorm 0.14 lr 7.22e-04 732 tok/s  ETA 2.4 h
+11:56:38 pretrain step 1840/4882 loss 6.6531 ppl 775.2 lb 1.000 gnorm 0.54 lr 7.20e-04 733 tok/s  ETA 2.4 h
+11:56:58 pretrain step 1850/4882 loss 6.6061 ppl 739.6 lb 1.000 gnorm 0.38 lr 7.17e-04 735 tok/s  ETA 2.3 h
+11:57:17 pretrain step 1860/4882 loss 7.0371 ppl 1138.1 lb 1.000 gnorm 1.42 lr 7.14e-04 736 tok/s  ETA 2.3 h
+11:57:37 pretrain step 1870/4882 loss 7.9007 ppl 2699.2 lb 1.000 gnorm 0.31 lr 7.12e-04 737 tok/s  ETA 2.3 h
+11:57:57 pretrain step 1880/4882 loss 5.5137 ppl 248.1 lb 1.000 gnorm 0.23 lr 7.09e-04 738 tok/s  ETA 2.3 h
+11:58:16 pretrain step 1890/4882 loss 7.1465 ppl 1269.7 lb 1.000 gnorm 0.24 lr 7.06e-04 739 tok/s  ETA 2.3 h
+11:58:36 pretrain step 1900/4882 loss 7.0830 ppl 1191.5 lb 1.000 gnorm 0.79 lr 7.04e-04 740 tok/s  ETA 2.3 h
+11:58:56 pretrain step 1910/4882 loss 5.6442 ppl 282.6 lb 1.000 gnorm 0.28 lr 7.01e-04 741 tok/s  ETA 2.3 h
+11:59:15 pretrain step 1920/4882 loss 7.7521 ppl 2326.5 lb 1.000 gnorm 0.35 lr 6.98e-04 743 tok/s  ETA 2.3 h
+11:59:35 pretrain step 1930/4882 loss 6.9373 ppl 1030.0 lb 1.000 gnorm 0.55 lr 6.95e-04 744 tok/s  ETA 2.3 h
+11:59:55 pretrain step 1940/4882 loss 6.5529 ppl 701.3 lb 1.000 gnorm 1.11 lr 6.93e-04 745 tok/s  ETA 2.2 h
+12:00:14 pretrain step 1950/4882 loss 7.3001 ppl 1480.4 lb 1.000 gnorm 0.92 lr 6.90e-04 746 tok/s  ETA 2.2 h
+12:00:34 pretrain step 1960/4882 loss 6.6996 ppl 812.0 lb 1.000 gnorm 0.45 lr 6.87e-04 747 tok/s  ETA 2.2 h
+12:00:54 pretrain step 1970/4882 loss 6.5369 ppl 690.2 lb 1.000 gnorm 0.51 lr 6.84e-04 748 tok/s  ETA 2.2 h
+12:01:13 pretrain step 1980/4882 loss 6.6044 ppl 738.3 lb 1.000 gnorm 0.78 lr 6.82e-04 749 tok/s  ETA 2.2 h
+12:01:33 pretrain step 1990/4882 loss 7.5944 ppl 1987.1 lb 1.000 gnorm 0.58 lr 6.79e-04 750 tok/s  ETA 2.2 h
+12:01:53 pretrain step 2000/4882 loss 6.7509 ppl 854.8 lb 1.000 gnorm 0.38 lr 6.76e-04 751 tok/s  ETA 2.2 h
+12:01:59 held-out perplexity: fineweb 3246.35  dolma 3663.02  pmc 1917.25  sangraha 72.77
+12:02:18 pretrain step 2010/4882 loss 6.0043 ppl 405.2 lb 1.000 gnorm 1.03 lr 6.73e-04 751 tok/s  ETA 2.2 h
+12:02:38 pretrain step 2020/4882 loss 6.5055 ppl 668.8 lb 1.000 gnorm 0.37 lr 6.70e-04 752 tok/s  ETA 2.2 h
+12:02:58 pretrain step 2030/4882 loss 6.6198 ppl 749.8 lb 1.000 gnorm 0.78 lr 6.68e-04 753 tok/s  ETA 2.2 h
+12:03:17 pretrain step 2040/4882 loss 4.3297 ppl 75.9 lb 1.000 gnorm 0.84 lr 6.65e-04 754 tok/s  ETA 2.1 h
+12:03:37 pretrain step 2050/4882 loss 6.0972 ppl 444.6 lb 1.000 gnorm 0.89 lr 6.62e-04 755 tok/s  ETA 2.1 h
+12:03:57 pretrain step 2060/4882 loss 6.8644 ppl 957.6 lb 1.000 gnorm 0.31 lr 6.59e-04 756 tok/s  ETA 2.1 h
+12:04:16 pretrain step 2070/4882 loss 7.5834 ppl 1965.3 lb 1.000 gnorm 0.45 lr 6.56e-04 757 tok/s  ETA 2.1 h
+12:04:36 pretrain step 2080/4882 loss 7.4366 ppl 1696.9 lb 1.000 gnorm 0.27 lr 6.54e-04 758 tok/s  ETA 2.1 h
+12:04:56 pretrain step 2090/4882 loss 7.6975 ppl 2202.9 lb 1.000 gnorm 0.33 lr 6.51e-04 759 tok/s  ETA 2.1 h
+12:05:15 pretrain step 2100/4882 loss 6.8738 ppl 966.6 lb 1.000 gnorm 1.16 lr 6.48e-04 760 tok/s  ETA 2.1 h
+12:05:35 pretrain step 2110/4882 loss 7.5673 ppl 1933.9 lb 1.000 gnorm 0.32 lr 6.45e-04 761 tok/s  ETA 2.1 h
+12:05:55 pretrain step 2120/4882 loss 6.5465 ppl 696.8 lb 1.000 gnorm 1.91 lr 6.42e-04 762 tok/s  ETA 2.1 h
+12:06:15 pretrain step 2130/4882 loss 6.6353 ppl 761.5 lb 1.000 gnorm 0.32 lr 6.39e-04 763 tok/s  ETA 2.1 h
+12:06:34 pretrain step 2140/4882 loss 5.6545 ppl 285.6 lb 1.000 gnorm 0.34 lr 6.37e-04 764 tok/s  ETA 2.0 h
+12:06:54 pretrain step 2150/4882 loss 6.3951 ppl 598.9 lb 1.000 gnorm 0.82 lr 6.34e-04 765 tok/s  ETA 2.0 h
+12:07:14 pretrain step 2160/4882 loss 7.8300 ppl 2515.0 lb 1.000 gnorm 1.27 lr 6.31e-04 766 tok/s  ETA 2.0 h
+12:07:33 pretrain step 2170/4882 loss 6.1696 ppl 478.0 lb 1.000 gnorm 1.16 lr 6.28e-04 767 tok/s  ETA 2.0 h
+12:07:53 pretrain step 2180/4882 loss 7.3374 ppl 1536.7 lb 1.000 gnorm 0.64 lr 6.25e-04 768 tok/s  ETA 2.0 h
+12:08:13 pretrain step 2190/4882 loss 7.9357 ppl 2795.4 lb 1.000 gnorm 0.50 lr 6.22e-04 769 tok/s  ETA 2.0 h
+12:08:32 pretrain step 2200/4882 loss 7.3005 ppl 1481.0 lb 1.000 gnorm 0.68 lr 6.20e-04 770 tok/s  ETA 2.0 h
+12:08:54 pretrain step 2210/4882 loss 5.5280 ppl 251.6 lb 1.000 gnorm 0.47 lr 6.17e-04 771 tok/s  ETA 2.0 h
+12:09:13 pretrain step 2220/4882 loss 7.6900 ppl 2186.3 lb 1.000 gnorm 1.25 lr 6.14e-04 771 tok/s  ETA 2.0 h
+12:09:33 pretrain step 2230/4882 loss 6.7534 ppl 856.9 lb 1.000 gnorm 1.27 lr 6.11e-04 772 tok/s  ETA 2.0 h
+12:09:53 pretrain step 2240/4882 loss 7.0956 ppl 1206.6 lb 1.000 gnorm 0.49 lr 6.08e-04 773 tok/s  ETA 1.9 h
+12:10:12 pretrain step 2250/4882 loss 6.5402 ppl 692.4 lb 1.000 gnorm 1.00 lr 6.05e-04 774 tok/s  ETA 1.9 h
+12:10:16 held-out perplexity: fineweb 3135.81  dolma 3553.66  pmc 1704.04  sangraha 77.33
+12:10:36 pretrain step 2260/4882 loss 6.8288 ppl 924.1 lb 1.000 gnorm 0.22 lr 6.02e-04 774 tok/s  ETA 1.9 h
+12:10:56 pretrain step 2270/4882 loss 4.5800 ppl 97.5 lb 1.000 gnorm 0.56 lr 5.99e-04 775 tok/s  ETA 1.9 h
+12:11:15 pretrain step 2280/4882 loss 7.9209 ppl 2754.2 lb 1.000 gnorm 0.40 lr 5.97e-04 776 tok/s  ETA 1.9 h
+12:11:35 pretrain step 2290/4882 loss 5.2034 ppl 181.9 lb 1.000 gnorm 0.80 lr 5.94e-04 777 tok/s  ETA 1.9 h
+12:11:55 pretrain step 2300/4882 loss 6.5594 ppl 705.8 lb 1.000 gnorm 0.23 lr 5.91e-04 778 tok/s  ETA 1.9 h
+12:12:14 pretrain step 2310/4882 loss 5.4101 ppl 223.7 lb 1.000 gnorm 0.33 lr 5.88e-04 779 tok/s  ETA 1.9 h
+12:12:34 pretrain step 2320/4882 loss 7.5404 ppl 1882.5 lb 1.000 gnorm 0.70 lr 5.85e-04 780 tok/s  ETA 1.9 h
+12:12:54 pretrain step 2330/4882 loss 6.4120 ppl 609.1 lb 1.000 gnorm 0.20 lr 5.82e-04 780 tok/s  ETA 1.9 h
+12:13:13 pretrain step 2340/4882 loss 7.4626 ppl 1741.6 lb 1.000 gnorm 0.15 lr 5.79e-04 781 tok/s  ETA 1.9 h
+12:13:33 pretrain step 2350/4882 loss 8.1595 ppl 3496.6 lb 1.000 gnorm 0.71 lr 5.76e-04 782 tok/s  ETA 1.8 h
+12:13:53 pretrain step 2360/4882 loss 6.5764 ppl 718.0 lb 1.000 gnorm 0.46 lr 5.73e-04 783 tok/s  ETA 1.8 h
+12:14:13 pretrain step 2370/4882 loss 6.1696 ppl 478.0 lb 1.000 gnorm 0.67 lr 5.71e-04 784 tok/s  ETA 1.8 h
+12:14:32 pretrain step 2380/4882 loss 6.4526 ppl 634.4 lb 1.000 gnorm 0.51 lr 5.68e-04 785 tok/s  ETA 1.8 h
+12:14:52 pretrain step 2390/4882 loss 6.1013 ppl 446.4 lb 1.000 gnorm 0.76 lr 5.65e-04 785 tok/s  ETA 1.8 h
+12:15:12 pretrain step 2400/4882 loss 7.5239 ppl 1851.9 lb 1.000 gnorm 0.17 lr 5.62e-04 786 tok/s  ETA 1.8 h
+12:15:33 pretrain step 2410/4882 loss 6.3823 ppl 591.3 lb 1.000 gnorm 1.00 lr 5.59e-04 787 tok/s  ETA 1.8 h
+12:15:52 pretrain step 2420/4882 loss 6.1580 ppl 472.5 lb 1.000 gnorm 0.40 lr 5.56e-04 788 tok/s  ETA 1.8 h
+12:16:12 pretrain step 2430/4882 loss 7.4910 ppl 1791.8 lb 1.000 gnorm 0.22 lr 5.53e-04 788 tok/s  ETA 1.8 h
+12:16:32 pretrain step 2440/4882 loss 6.9040 ppl 996.3 lb 1.000 gnorm 0.21 lr 5.50e-04 789 tok/s  ETA 1.8 h
+12:16:36 pretrain: milestone 5M tokens -> runs_bench/s-moe-1/pretrain/milestone_5M.pt
+12:16:36 probe at 5M tokens: 150 steps x 4, lr 0.0003
+12:21:53 probe 5M: EM 0.0  F1 0.0  answer-NLL 4.108 (5 min)
+12:21:53 
+Fixed Hindi-QA teachability probe (train: chaii-hi, test: 300 XQuAD-hi; identical recipe at every checkpoint)
+
+| Pretraining tokens | EM % | F1 % | answer NLL | answer PPL |
+|---|---|---|---|---|
+| 0 (random init) | 0.0 | 0.1 | 11.064 | 63844.9 |
+| 1M | 0.0 | 0.0 | 5.159 | 174.0 |
+| 2.5M | 0.0 | 0.0 | 4.543 | 94.0 |
+| 5M | 0.0 | 0.0 | 4.108 | 60.8 |
+12:22:09 pretrain step 2450/4882 loss 7.1741 ppl 1305.2 lb 1.000 gnorm 0.48 lr 5.47e-04 752 tok/s  ETA 1.8 h
+12:22:29 pretrain step 2460/4882 loss 7.0525 ppl 1155.7 lb 1.000 gnorm 0.24 lr 5.44e-04 753 tok/s  ETA 1.8 h
+12:22:49 pretrain step 2470/4882 loss 5.9510 ppl 384.1 lb 1.000 gnorm 0.45 lr 5.42e-04 754 tok/s  ETA 1.8 h
+12:23:08 pretrain step 2480/4882 loss 6.5666 ppl 711.0 lb 1.000 gnorm 5.13 lr 5.39e-04 755 tok/s  ETA 1.8 h
+12:23:28 pretrain step 2490/4882 loss 6.1345 ppl 461.5 lb 1.000 gnorm 0.21 lr 5.36e-04 756 tok/s  ETA 1.8 h
+12:23:48 pretrain step 2500/4882 loss 4.5966 ppl 99.1 lb 1.000 gnorm 0.82 lr 5.33e-04 757 tok/s  ETA 1.8 h
+12:23:52 held-out perplexity: fineweb 3251.68  dolma 3672.71  pmc 1776.36  sangraha 63.73
+12:24:11 pretrain step 2510/4882 loss 7.5076 ppl 1821.8 lb 1.000 gnorm 0.26 lr 5.30e-04 757 tok/s  ETA 1.8 h
+12:24:31 pretrain step 2520/4882 loss 6.1882 ppl 487.0 lb 1.000 gnorm 0.30 lr 5.27e-04 758 tok/s  ETA 1.8 h
+12:24:51 pretrain step 2530/4882 loss 5.2513 ppl 190.8 lb 1.000 gnorm 0.19 lr 5.24e-04 759 tok/s  ETA 1.8 h
+12:25:10 pretrain step 2540/4882 loss 3.9090 ppl 49.8 lb 1.000 gnorm 0.85 lr 5.21e-04 759 tok/s  ETA 1.8 h
+12:25:30 pretrain step 2550/4882 loss 7.5914 ppl 1981.1 lb 1.000 gnorm 0.39 lr 5.18e-04 760 tok/s  ETA 1.7 h
+12:25:50 pretrain step 2560/4882 loss 7.3082 ppl 1492.4 lb 1.000 gnorm 0.56 lr 5.16e-04 761 tok/s  ETA 1.7 h
+12:26:09 pretrain step 2570/4882 loss 7.7349 ppl 2286.8 lb 1.000 gnorm 0.58 lr 5.13e-04 762 tok/s  ETA 1.7 h
+12:26:29 pretrain step 2580/4882 loss 7.2628 ppl 1426.2 lb 1.000 gnorm 0.41 lr 5.10e-04 763 tok/s  ETA 1.7 h
+12:26:49 pretrain step 2590/4882 loss 6.4929 ppl 660.5 lb 1.000 gnorm 1.30 lr 5.07e-04 763 tok/s  ETA 1.7 h
+12:27:08 pretrain step 2600/4882 loss 7.1414 ppl 1263.2 lb 1.000 gnorm 1.36 lr 5.04e-04 764 tok/s  ETA 1.7 h
+12:27:30 pretrain step 2610/4882 loss 7.8588 ppl 2588.5 lb 1.000 gnorm 0.18 lr 5.01e-04 765 tok/s  ETA 1.7 h
+12:27:49 pretrain step 2620/4882 loss 7.0392 ppl 1140.4 lb 1.000 gnorm 0.30 lr 4.98e-04 765 tok/s  ETA 1.7 h
+12:28:09 pretrain step 2630/4882 loss 7.1488 ppl 1272.6 lb 1.000 gnorm 2.29 lr 4.95e-04 766 tok/s  ETA 1.7 h
+12:28:29 pretrain step 2640/4882 loss 7.2384 ppl 1391.9 lb 1.000 gnorm 0.64 lr 4.93e-04 767 tok/s  ETA 1.7 h
+12:28:48 pretrain step 2650/4882 loss 3.8380 ppl 46.4 lb 1.000 gnorm 0.61 lr 4.90e-04 768 tok/s  ETA 1.7 h
+12:29:08 pretrain step 2660/4882 loss 5.0933 ppl 162.9 lb 1.000 gnorm 0.49 lr 4.87e-04 769 tok/s  ETA 1.6 h
+12:29:28 pretrain step 2670/4882 loss 7.5280 ppl 1859.3 lb 1.000 gnorm 0.60 lr 4.84e-04 769 tok/s  ETA 1.6 h
+12:29:47 pretrain step 2680/4882 loss 8.8839 ppl 7214.7 lb 1.000 gnorm 1.76 lr 4.81e-04 770 tok/s  ETA 1.6 h
+12:30:07 pretrain step 2690/4882 loss 6.3493 ppl 572.1 lb 1.000 gnorm 1.03 lr 4.78e-04 771 tok/s  ETA 1.6 h
+12:30:27 pretrain step 2700/4882 loss 8.4764 ppl 4800.1 lb 1.000 gnorm 1.04 lr 4.75e-04 772 tok/s  ETA 1.6 h
+12:30:46 pretrain step 2710/4882 loss 6.5143 ppl 674.7 lb 1.000 gnorm 0.50 lr 4.72e-04 772 tok/s  ETA 1.6 h
+12:31:06 pretrain step 2720/4882 loss 6.9968 ppl 1093.1 lb 1.000 gnorm 0.46 lr 4.70e-04 773 tok/s  ETA 1.6 h
+12:31:26 pretrain step 2730/4882 loss 6.5401 ppl 692.4 lb 1.000 gnorm 0.17 lr 4.67e-04 774 tok/s  ETA 1.6 h
+12:31:45 pretrain step 2740/4882 loss 7.3775 ppl 1599.6 lb 1.000 gnorm 0.56 lr 4.64e-04 774 tok/s  ETA 1.6 h
+12:32:05 pretrain step 2750/4882 loss 6.9744 ppl 1069.0 lb 1.000 gnorm 1.94 lr 4.61e-04 775 tok/s  ETA 1.6 h
+12:32:09 held-out perplexity: fineweb 2935.42  dolma 3364.00  pmc 1642.36  sangraha 49.30
+12:32:29 pretrain step 2760/4882 loss 6.9267 ppl 1019.1 lb 1.000 gnorm 0.49 lr 4.58e-04 775 tok/s  ETA 1.6 h
+12:32:48 pretrain step 2770/4882 loss 6.8812 ppl 973.8 lb 1.000 gnorm 0.54 lr 4.55e-04 776 tok/s  ETA 1.5 h
+12:33:08 pretrain step 2780/4882 loss 8.2569 ppl 3854.3 lb 1.000 gnorm 0.71 lr 4.53e-04 777 tok/s  ETA 1.5 h
+12:33:28 pretrain step 2790/4882 loss 7.6563 ppl 2113.9 lb 1.000 gnorm 0.40 lr 4.50e-04 778 tok/s  ETA 1.5 h
+12:33:47 pretrain step 2800/4882 loss 6.0778 ppl 436.1 lb 1.000 gnorm 0.20 lr 4.47e-04 778 tok/s  ETA 1.5 h
+12:34:09 pretrain step 2810/4882 loss 5.7450 ppl 312.6 lb 1.000 gnorm 0.23 lr 4.44e-04 779 tok/s  ETA 1.5 h
+12:34:28 pretrain step 2820/4882 loss 3.6657 ppl 39.1 lb 1.000 gnorm 0.82 lr 4.41e-04 780 tok/s  ETA 1.5 h
+12:34:48 pretrain step 2830/4882 loss 7.4722 ppl 1758.5 lb 1.000 gnorm 0.23 lr 4.39e-04 780 tok/s  ETA 1.5 h
+12:35:08 pretrain step 2840/4882 loss 7.0324 ppl 1132.7 lb 1.000 gnorm 0.29 lr 4.36e-04 781 tok/s  ETA 1.5 h
+12:35:27 pretrain step 2850/4882 loss 6.4899 ppl 658.4 lb 1.000 gnorm 0.94 lr 4.33e-04 782 tok/s  ETA 1.5 h
+12:35:47 pretrain step 2860/4882 loss 6.1167 ppl 453.4 lb 1.000 gnorm 0.36 lr 4.30e-04 782 tok/s  ETA 1.5 h
+12:36:07 pretrain step 2870/4882 loss 6.5879 ppl 726.3 lb 1.000 gnorm 0.38 lr 4.27e-04 783 tok/s  ETA 1.5 h
+12:36:26 pretrain step 2880/4882 loss 8.0386 ppl 3098.2 lb 1.000 gnorm 0.66 lr 4.25e-04 784 tok/s  ETA 1.5 h
+12:36:46 pretrain step 2890/4882 loss 7.2066 ppl 1348.2 lb 1.000 gnorm 0.49 lr 4.22e-04 784 tok/s  ETA 1.4 h
+12:37:06 pretrain step 2900/4882 loss 5.7339 ppl 309.2 lb 1.000 gnorm 1.11 lr 4.19e-04 785 tok/s  ETA 1.4 h
+12:37:25 pretrain step 2910/4882 loss 7.1535 ppl 1278.6 lb 1.000 gnorm 0.23 lr 4.16e-04 786 tok/s  ETA 1.4 h
+12:37:45 pretrain step 2920/4882 loss 6.6238 ppl 752.8 lb 1.000 gnorm 1.20 lr 4.13e-04 786 tok/s  ETA 1.4 h
+12:38:05 pretrain step 2930/4882 loss 6.8878 ppl 980.2 lb 1.000 gnorm 0.46 lr 4.11e-04 787 tok/s  ETA 1.4 h
+12:38:25 pretrain step 2940/4882 loss 6.0586 ppl 427.8 lb 1.000 gnorm 0.98 lr 4.08e-04 788 tok/s  ETA 1.4 h
+12:38:44 pretrain step 2950/4882 loss 7.5699 ppl 1938.9 lb 1.000 gnorm 0.18 lr 4.05e-04 788 tok/s  ETA 1.4 h
+12:39:04 pretrain step 2960/4882 loss 7.4458 ppl 1712.6 lb 1.000 gnorm 0.60 lr 4.02e-04 789 tok/s  ETA 1.4 h
+12:39:24 pretrain step 2970/4882 loss 6.5278 ppl 683.9 lb 1.000 gnorm 0.62 lr 4.00e-04 790 tok/s  ETA 1.4 h
+12:39:43 pretrain step 2980/4882 loss 7.3679 ppl 1584.3 lb 1.000 gnorm 0.71 lr 3.97e-04 790 tok/s  ETA 1.4 h
+12:40:03 pretrain step 2990/4882 loss 6.7248 ppl 832.8 lb 1.000 gnorm 0.77 lr 3.94e-04 791 tok/s  ETA 1.4 h
+12:40:23 pretrain step 3000/4882 loss 6.3308 ppl 561.6 lb 1.000 gnorm 1.43 lr 3.92e-04 791 tok/s  ETA 1.4 h
+12:40:28 held-out perplexity: fineweb 2863.98  dolma 3239.60  pmc 1606.22  sangraha 46.80
+12:40:48 pretrain step 3010/4882 loss 6.1327 ppl 460.7 lb 1.000 gnorm 0.65 lr 3.89e-04 792 tok/s  ETA 1.3 h
+12:41:08 pretrain step 3020/4882 loss 5.0651 ppl 158.4 lb 1.000 gnorm 2.51 lr 3.86e-04 792 tok/s  ETA 1.3 h
+12:41:27 pretrain step 3030/4882 loss 7.1590 ppl 1285.7 lb 1.000 gnorm 0.91 lr 3.83e-04 793 tok/s  ETA 1.3 h
+12:41:47 pretrain step 3040/4882 loss 7.8891 ppl 2667.9 lb 1.000 gnorm 0.54 lr 3.81e-04 793 tok/s  ETA 1.3 h
+12:42:07 pretrain step 3050/4882 loss 7.4566 ppl 1731.2 lb 1.000 gnorm 0.22 lr 3.78e-04 794 tok/s  ETA 1.3 h
+12:42:26 pretrain step 3060/4882 loss 7.1679 ppl 1297.1 lb 1.000 gnorm 0.49 lr 3.75e-04 795 tok/s  ETA 1.3 h
+12:42:46 pretrain step 3070/4882 loss 7.3650 ppl 1579.7 lb 1.000 gnorm 0.35 lr 3.73e-04 795 tok/s  ETA 1.3 h
+12:43:06 pretrain step 3080/4882 loss 6.2785 ppl 533.0 lb 1.000 gnorm 0.84 lr 3.70e-04 796 tok/s  ETA 1.3 h
+12:43:25 pretrain step 3090/4882 loss 7.2762 ppl 1445.5 lb 1.000 gnorm 0.64 lr 3.67e-04 796 tok/s  ETA 1.3 h
+12:43:45 pretrain step 3100/4882 loss 6.8947 ppl 987.0 lb 1.000 gnorm 0.80 lr 3.65e-04 797 tok/s  ETA 1.3 h
+12:44:05 pretrain step 3110/4882 loss 6.1451 ppl 466.4 lb 1.000 gnorm 0.63 lr 3.62e-04 798 tok/s  ETA 1.3 h
+12:44:24 pretrain step 3120/4882 loss 6.2416 ppl 513.7 lb 1.000 gnorm 0.59 lr 3.60e-04 798 tok/s  ETA 1.3 h
+12:44:44 pretrain step 3130/4882 loss 8.2562 ppl 3851.6 lb 1.000 gnorm 1.12 lr 3.57e-04 799 tok/s  ETA 1.2 h
+12:45:04 pretrain step 3140/4882 loss 3.6842 ppl 39.8 lb 1.000 gnorm 0.57 lr 3.54e-04 799 tok/s  ETA 1.2 h
+12:45:23 pretrain step 3150/4882 loss 6.5330 ppl 687.5 lb 1.000 gnorm 0.46 lr 3.52e-04 800 tok/s  ETA 1.2 h
+12:45:43 pretrain step 3160/4882 loss 3.5814 ppl 35.9 lb 1.000 gnorm 0.51 lr 3.49e-04 801 tok/s  ETA 1.2 h
+12:46:03 pretrain step 3170/4882 loss 6.8850 ppl 977.5 lb 1.000 gnorm 0.34 lr 3.47e-04 801 tok/s  ETA 1.2 h
+12:46:22 pretrain step 3180/4882 loss 3.6425 ppl 38.2 lb 1.000 gnorm 0.58 lr 3.44e-04 802 tok/s  ETA 1.2 h
+12:46:42 pretrain step 3190/4882 loss 6.7024 ppl 814.3 lb 1.000 gnorm 1.40 lr 3.41e-04 802 tok/s  ETA 1.2 h
+12:47:02 pretrain step 3200/4882 loss 7.8990 ppl 2694.7 lb 1.000 gnorm 0.50 lr 3.39e-04 803 tok/s  ETA 1.2 h
+12:47:23 pretrain step 3210/4882 loss 7.5992 ppl 1996.5 lb 1.000 gnorm 0.29 lr 3.36e-04 803 tok/s  ETA 1.2 h
+12:47:43 pretrain step 3220/4882 loss 5.9187 ppl 371.9 lb 1.000 gnorm 0.72 lr 3.34e-04 804 tok/s  ETA 1.2 h
+12:48:02 pretrain step 3230/4882 loss 6.4601 ppl 639.1 lb 1.000 gnorm 0.57 lr 3.31e-04 804 tok/s  ETA 1.2 h
+12:48:22 pretrain step 3240/4882 loss 6.2012 ppl 493.3 lb 1.000 gnorm 0.71 lr 3.29e-04 805 tok/s  ETA 1.2 h
+12:48:42 pretrain step 3250/4882 loss 6.1729 ppl 479.6 lb 1.000 gnorm 0.51 lr 3.26e-04 806 tok/s  ETA 1.2 h
+12:48:46 held-out perplexity: fineweb 2848.59  dolma 3230.54  pmc 1544.45  sangraha 46.20
+12:49:05 pretrain step 3260/4882 loss 6.8043 ppl 901.7 lb 1.000 gnorm 0.50 lr 3.24e-04 806 tok/s  ETA 1.1 h
+12:49:25 pretrain step 3270/4882 loss 8.7417 ppl 6258.2 lb 1.000 gnorm 2.58 lr 3.21e-04 806 tok/s  ETA 1.1 h
+12:49:45 pretrain step 3280/4882 loss 3.6468 ppl 38.4 lb 1.000 gnorm 0.59 lr 3.19e-04 807 tok/s  ETA 1.1 h
+12:50:04 pretrain step 3290/4882 loss 6.3953 ppl 599.0 lb 1.000 gnorm 0.71 lr 3.16e-04 807 tok/s  ETA 1.1 h
+12:50:24 pretrain step 3300/4882 loss 6.2001 ppl 492.8 lb 1.000 gnorm 0.42 lr 3.14e-04 808 tok/s  ETA 1.1 h
+12:50:44 pretrain step 3310/4882 loss 6.1735 ppl 479.8 lb 1.000 gnorm 0.23 lr 3.11e-04 809 tok/s  ETA 1.1 h
+12:51:03 pretrain step 3320/4882 loss 6.6180 ppl 748.4 lb 1.000 gnorm 0.37 lr 3.09e-04 809 tok/s  ETA 1.1 h
+12:51:23 pretrain step 3330/4882 loss 7.4189 ppl 1667.2 lb 1.000 gnorm 0.45 lr 3.06e-04 810 tok/s  ETA 1.1 h
+12:51:43 pretrain step 3340/4882 loss 5.6435 ppl 282.4 lb 1.000 gnorm 0.55 lr 3.04e-04 810 tok/s  ETA 1.1 h
+12:52:02 pretrain step 3350/4882 loss 5.8552 ppl 349.1 lb 1.000 gnorm 0.56 lr 3.02e-04 811 tok/s  ETA 1.1 h
+12:52:22 pretrain step 3360/4882 loss 5.4047 ppl 222.4 lb 1.000 gnorm 0.26 lr 2.99e-04 811 tok/s  ETA 1.1 h
+12:52:42 pretrain step 3370/4882 loss 6.8396 ppl 934.1 lb 1.000 gnorm 0.29 lr 2.97e-04 812 tok/s  ETA 1.1 h
+12:53:02 pretrain step 3380/4882 loss 5.7492 ppl 314.0 lb 1.000 gnorm 0.84 lr 2.94e-04 812 tok/s  ETA 1.1 h
+12:53:21 pretrain step 3390/4882 loss 5.5110 ppl 247.4 lb 1.000 gnorm 0.26 lr 2.92e-04 813 tok/s  ETA 1.0 h
+12:53:41 pretrain step 3400/4882 loss 5.8743 ppl 355.8 lb 1.000 gnorm 0.54 lr 2.90e-04 813 tok/s  ETA 1.0 h
+12:54:02 pretrain step 3410/4882 loss 6.1987 ppl 492.1 lb 1.000 gnorm 0.95 lr 2.87e-04 814 tok/s  ETA 1.0 h
+12:54:22 pretrain step 3420/4882 loss 6.3436 ppl 568.9 lb 1.000 gnorm 0.55 lr 2.85e-04 814 tok/s  ETA 1.0 h
+12:54:42 pretrain step 3430/4882 loss 6.5364 ppl 689.8 lb 1.000 gnorm 0.23 lr 2.83e-04 815 tok/s  ETA 1.0 h
+12:55:01 pretrain step 3440/4882 loss 5.2937 ppl 199.1 lb 1.000 gnorm 1.15 lr 2.80e-04 815 tok/s  ETA 1.0 h
+12:55:21 pretrain step 3450/4882 loss 5.2359 ppl 187.9 lb 1.000 gnorm 0.24 lr 2.78e-04 816 tok/s  ETA 1.0 h
+12:55:41 pretrain step 3460/4882 loss 6.5541 ppl 702.1 lb 1.000 gnorm 0.57 lr 2.76e-04 816 tok/s  ETA 1.0 h
+12:56:00 pretrain step 3470/4882 loss 6.4991 ppl 664.5 lb 1.000 gnorm 0.63 lr 2.73e-04 817 tok/s  ETA 1.0 h
+12:56:20 pretrain step 3480/4882 loss 6.6444 ppl 768.5 lb 1.000 gnorm 0.36 lr 2.71e-04 817 tok/s  ETA 1.0 h
+12:56:40 pretrain step 3490/4882 loss 6.7627 ppl 865.0 lb 1.000 gnorm 0.48 lr 2.69e-04 818 tok/s  ETA 1.0 h
+12:56:59 pretrain step 3500/4882 loss 5.0068 ppl 149.4 lb 1.000 gnorm 0.23 lr 2.67e-04 818 tok/s  ETA 1.0 h
+12:57:03 held-out perplexity: fineweb 2900.66  dolma 3287.61  pmc 1526.63  sangraha 43.39
+12:57:23 pretrain step 3510/4882 loss 6.9195 ppl 1011.9 lb 1.000 gnorm 0.29 lr 2.64e-04 818 tok/s  ETA 1.0 h
+12:57:43 pretrain step 3520/4882 loss 4.5012 ppl 90.1 lb 1.000 gnorm 0.75 lr 2.62e-04 819 tok/s  ETA 0.9 h
+12:58:02 pretrain step 3530/4882 loss 7.1990 ppl 1338.0 lb 1.000 gnorm 0.26 lr 2.60e-04 819 tok/s  ETA 0.9 h
+12:58:22 pretrain step 3540/4882 loss 7.3436 ppl 1546.3 lb 1.000 gnorm 0.56 lr 2.58e-04 820 tok/s  ETA 0.9 h
+12:58:42 pretrain step 3550/4882 loss 7.3871 ppl 1615.1 lb 1.000 gnorm 0.36 lr 2.55e-04 820 tok/s  ETA 0.9 h
+12:59:01 pretrain step 3560/4882 loss 7.5216 ppl 1847.5 lb 1.000 gnorm 0.38 lr 2.53e-04 821 tok/s  ETA 0.9 h
+12:59:21 pretrain step 3570/4882 loss 6.6841 ppl 799.6 lb 1.000 gnorm 0.62 lr 2.51e-04 821 tok/s  ETA 0.9 h
+12:59:41 pretrain step 3580/4882 loss 5.0698 ppl 159.1 lb 1.000 gnorm 1.14 lr 2.49e-04 822 tok/s  ETA 0.9 h
+13:00:01 pretrain step 3590/4882 loss 6.2832 ppl 535.5 lb 1.000 gnorm 0.48 lr 2.47e-04 822 tok/s  ETA 0.9 h
+13:00:20 pretrain step 3600/4882 loss 7.0003 ppl 1097.0 lb 1.000 gnorm 0.73 lr 2.45e-04 823 tok/s  ETA 0.9 h
+13:00:41 pretrain step 3610/4882 loss 7.3862 ppl 1613.6 lb 1.000 gnorm 0.48 lr 2.43e-04 823 tok/s  ETA 0.9 h
+13:01:01 pretrain step 3620/4882 loss 7.5498 ppl 1900.4 lb 1.000 gnorm 0.68 lr 2.40e-04 824 tok/s  ETA 0.9 h
+13:01:21 pretrain step 3630/4882 loss 3.6890 ppl 40.0 lb 1.000 gnorm 0.47 lr 2.38e-04 824 tok/s  ETA 0.9 h
+13:01:41 pretrain step 3640/4882 loss 7.1187 ppl 1234.8 lb 1.000 gnorm 0.45 lr 2.36e-04 825 tok/s  ETA 0.9 h
+13:02:00 pretrain step 3650/4882 loss 3.6281 ppl 37.6 lb 1.000 gnorm 0.42 lr 2.34e-04 825 tok/s  ETA 0.8 h
+13:02:20 pretrain step 3660/4882 loss 5.7233 ppl 305.9 lb 1.000 gnorm 0.91 lr 2.32e-04 825 tok/s  ETA 0.8 h
+13:02:26 pretrain: milestone 7.5M tokens -> runs_bench/s-moe-1/pretrain/milestone_7.5M.pt
+13:02:26 probe at 7.5M tokens: 150 steps x 4, lr 0.0003
+13:07:43 probe 7.5M: EM 0.0  F1 0.0  answer-NLL 3.866 (5 min)
+13:07:43 
+Fixed Hindi-QA teachability probe (train: chaii-hi, test: 300 XQuAD-hi; identical recipe at every checkpoint)
+
+| Pretraining tokens | EM % | F1 % | answer NLL | answer PPL |
+|---|---|---|---|---|
+| 0 (random init) | 0.0 | 0.1 | 11.064 | 63844.9 |
+| 1M | 0.0 | 0.0 | 5.159 | 174.0 |
+| 2.5M | 0.0 | 0.0 | 4.543 | 94.0 |
+| 5M | 0.0 | 0.0 | 4.108 | 60.8 |
+| 7.5M | 0.0 | 0.0 | 3.866 | 47.7 |
+13:07:57 pretrain step 3670/4882 loss 5.3068 ppl 201.7 lb 1.000 gnorm 0.85 lr 2.30e-04 798 tok/s  ETA 0.9 h
+13:08:16 pretrain step 3680/4882 loss 6.9674 ppl 1061.4 lb 1.000 gnorm 0.37 lr 2.28e-04 799 tok/s  ETA 0.9 h
+13:08:36 pretrain step 3690/4882 loss 7.9047 ppl 2710.0 lb 1.000 gnorm 0.26 lr 2.26e-04 799 tok/s  ETA 0.8 h
+13:08:56 pretrain step 3700/4882 loss 6.8817 ppl 974.3 lb 1.000 gnorm 0.43 lr 2.24e-04 800 tok/s  ETA 0.8 h
+13:09:15 pretrain step 3710/4882 loss 3.8011 ppl 44.7 lb 1.000 gnorm 9.86 lr 2.22e-04 800 tok/s  ETA 0.8 h
+13:09:35 pretrain step 3720/4882 loss 3.6516 ppl 38.5 lb 1.000 gnorm 0.43 lr 2.20e-04 801 tok/s  ETA 0.8 h
+13:09:55 pretrain step 3730/4882 loss 6.9644 ppl 1058.3 lb 1.000 gnorm 0.59 lr 2.18e-04 801 tok/s  ETA 0.8 h
+13:10:14 pretrain step 3740/4882 loss 7.9268 ppl 2770.4 lb 1.000 gnorm 0.80 lr 2.16e-04 802 tok/s  ETA 0.8 h
+13:10:34 pretrain step 3750/4882 loss 6.9023 ppl 994.6 lb 1.000 gnorm 0.89 lr 2.14e-04 802 tok/s  ETA 0.8 h
+13:10:38 held-out perplexity: fineweb 2667.60  dolma 2993.89  pmc 1467.08  sangraha 43.02
+13:10:58 pretrain step 3760/4882 loss 3.6491 ppl 38.4 lb 1.000 gnorm 0.53 lr 2.12e-04 802 tok/s  ETA 0.8 h
+13:11:17 pretrain step 3770/4882 loss 7.6016 ppl 2001.3 lb 1.000 gnorm 1.13 lr 2.10e-04 803 tok/s  ETA 0.8 h
+13:11:37 pretrain step 3780/4882 loss 6.6761 ppl 793.2 lb 1.000 gnorm 0.46 lr 2.08e-04 803 tok/s  ETA 0.8 h
+13:11:57 pretrain step 3790/4882 loss 7.2940 ppl 1471.5 lb 1.000 gnorm 0.23 lr 2.07e-04 804 tok/s  ETA 0.8 h
+13:12:16 pretrain step 3800/4882 loss 6.3719 ppl 585.2 lb 1.000 gnorm 0.34 lr 2.05e-04 804 tok/s  ETA 0.8 h
+13:12:38 pretrain step 3810/4882 loss 5.9543 ppl 385.4 lb 1.000 gnorm 2.91 lr 2.03e-04 805 tok/s  ETA 0.8 h
+13:12:57 pretrain step 3820/4882 loss 5.7210 ppl 305.2 lb 1.000 gnorm 0.27 lr 2.01e-04 805 tok/s  ETA 0.8 h
+13:13:17 pretrain step 3830/4882 loss 7.2084 ppl 1350.7 lb 1.000 gnorm 0.61 lr 1.99e-04 806 tok/s  ETA 0.7 h
+13:13:37 pretrain step 3840/4882 loss 6.6608 ppl 781.2 lb 1.000 gnorm 0.48 lr 1.97e-04 806 tok/s  ETA 0.7 h
+13:13:56 pretrain step 3850/4882 loss 6.4966 ppl 662.9 lb 1.000 gnorm 1.15 lr 1.96e-04 806 tok/s  ETA 0.7 h
+13:14:16 pretrain step 3860/4882 loss 6.6289 ppl 756.6 lb 1.000 gnorm 0.83 lr 1.94e-04 807 tok/s  ETA 0.7 h
+13:14:36 pretrain step 3870/4882 loss 6.8465 ppl 940.6 lb 1.000 gnorm 1.11 lr 1.92e-04 807 tok/s  ETA 0.7 h
+13:14:55 pretrain step 3880/4882 loss 3.5965 ppl 36.5 lb 1.000 gnorm 0.48 lr 1.90e-04 808 tok/s  ETA 0.7 h
+13:15:15 pretrain step 3890/4882 loss 6.3103 ppl 550.2 lb 1.000 gnorm 0.52 lr 1.89e-04 808 tok/s  ETA 0.7 h
+13:15:35 pretrain step 3900/4882 loss 7.9032 ppl 2706.0 lb 1.000 gnorm 0.86 lr 1.87e-04 809 tok/s  ETA 0.7 h
+13:15:54 pretrain step 3910/4882 loss 6.9249 ppl 1017.3 lb 1.000 gnorm 0.50 lr 1.85e-04 809 tok/s  ETA 0.7 h
+13:16:14 pretrain step 3920/4882 loss 6.4893 ppl 658.0 lb 1.000 gnorm 0.69 lr 1.84e-04 810 tok/s  ETA 0.7 h
+13:16:34 pretrain step 3930/4882 loss 7.1886 ppl 1324.3 lb 1.000 gnorm 0.50 lr 1.82e-04 810 tok/s  ETA 0.7 h
+13:16:53 pretrain step 3940/4882 loss 7.5041 ppl 1815.4 lb 1.000 gnorm 0.70 lr 1.80e-04 811 tok/s  ETA 0.7 h
+13:17:13 pretrain step 3950/4882 loss 7.2794 ppl 1450.2 lb 1.000 gnorm 0.99 lr 1.79e-04 811 tok/s  ETA 0.7 h
+13:17:33 pretrain step 3960/4882 loss 5.1067 ppl 165.1 lb 1.000 gnorm 0.70 lr 1.77e-04 812 tok/s  ETA 0.6 h
+13:17:52 pretrain step 3970/4882 loss 6.1025 ppl 447.0 lb 1.000 gnorm 0.54 lr 1.75e-04 812 tok/s  ETA 0.6 h
+13:18:12 pretrain step 3980/4882 loss 6.9449 ppl 1037.8 lb 1.000 gnorm 0.42 lr 1.74e-04 812 tok/s  ETA 0.6 h
+13:18:32 pretrain step 3990/4882 loss 6.0792 ppl 436.7 lb 1.000 gnorm 0.78 lr 1.72e-04 813 tok/s  ETA 0.6 h
+13:18:52 pretrain step 4000/4882 loss 6.8372 ppl 931.9 lb 1.000 gnorm 0.38 lr 1.71e-04 813 tok/s  ETA 0.6 h
+13:18:58 held-out perplexity: fineweb 2777.77  dolma 3177.88  pmc 1472.11  sangraha 41.60
+13:19:17 pretrain step 4010/4882 loss 6.8913 ppl 983.7 lb 1.000 gnorm 0.37 lr 1.69e-04 813 tok/s  ETA 0.6 h
+13:19:37 pretrain step 4020/4882 loss 6.3237 ppl 557.6 lb 1.000 gnorm 0.68 lr 1.67e-04 814 tok/s  ETA 0.6 h
+13:19:57 pretrain step 4030/4882 loss 7.1754 ppl 1306.8 lb 1.000 gnorm 0.47 lr 1.66e-04 814 tok/s  ETA 0.6 h
+13:20:16 pretrain step 4040/4882 loss 6.6880 ppl 802.7 lb 1.000 gnorm 0.47 lr 1.64e-04 815 tok/s  ETA 0.6 h
+13:20:36 pretrain step 4050/4882 loss 6.8344 ppl 929.3 lb 1.000 gnorm 0.30 lr 1.63e-04 815 tok/s  ETA 0.6 h
+13:20:56 pretrain step 4060/4882 loss 7.0916 ppl 1201.9 lb 1.000 gnorm 0.47 lr 1.62e-04 815 tok/s  ETA 0.6 h
+13:21:16 pretrain step 4070/4882 loss 5.7450 ppl 312.6 lb 1.000 gnorm 0.75 lr 1.60e-04 816 tok/s  ETA 0.6 h
+13:21:35 pretrain step 4080/4882 loss 7.2610 ppl 1423.6 lb 1.000 gnorm 0.36 lr 1.59e-04 816 tok/s  ETA 0.6 h
+13:21:55 pretrain step 4090/4882 loss 5.9498 ppl 383.7 lb 1.000 gnorm 0.75 lr 1.57e-04 817 tok/s  ETA 0.6 h
+13:22:15 pretrain step 4100/4882 loss 7.1872 ppl 1322.4 lb 1.000 gnorm 0.57 lr 1.56e-04 817 tok/s  ETA 0.5 h
+13:22:34 pretrain step 4110/4882 loss 6.9766 ppl 1071.3 lb 1.000 gnorm 0.26 lr 1.54e-04 818 tok/s  ETA 0.5 h
+13:22:54 pretrain step 4120/4882 loss 7.3819 ppl 1606.6 lb 1.000 gnorm 0.42 lr 1.53e-04 818 tok/s  ETA 0.5 h
+13:23:14 pretrain step 4130/4882 loss 7.2080 ppl 1350.2 lb 1.000 gnorm 0.42 lr 1.52e-04 818 tok/s  ETA 0.5 h
+13:23:33 pretrain step 4140/4882 loss 7.2475 ppl 1404.6 lb 1.000 gnorm 0.69 lr 1.50e-04 819 tok/s  ETA 0.5 h
+13:23:53 pretrain step 4150/4882 loss 7.5057 ppl 1818.3 lb 1.000 gnorm 2.13 lr 1.49e-04 819 tok/s  ETA 0.5 h
+13:24:13 pretrain step 4160/4882 loss 7.8958 ppl 2686.1 lb 1.000 gnorm 0.45 lr 1.48e-04 820 tok/s  ETA 0.5 h
+13:24:32 pretrain step 4170/4882 loss 5.8204 ppl 337.1 lb 1.000 gnorm 0.73 lr 1.46e-04 820 tok/s  ETA 0.5 h
+13:24:52 pretrain step 4180/4882 loss 7.4213 ppl 1671.2 lb 1.000 gnorm 0.36 lr 1.45e-04 821 tok/s  ETA 0.5 h
+13:25:12 pretrain step 4190/4882 loss 7.2780 ppl 1448.1 lb 1.000 gnorm 0.60 lr 1.44e-04 821 tok/s  ETA 0.5 h
+13:25:31 pretrain step 4200/4882 loss 6.7075 ppl 818.5 lb 1.000 gnorm 0.60 lr 1.43e-04 821 tok/s  ETA 0.5 h
+13:25:53 pretrain step 4210/4882 loss 6.0895 ppl 441.2 lb 1.000 gnorm 0.74 lr 1.41e-04 822 tok/s  ETA 0.5 h
+13:26:12 pretrain step 4220/4882 loss 6.8389 ppl 933.5 lb 1.000 gnorm 0.44 lr 1.40e-04 822 tok/s  ETA 0.5 h
+13:26:32 pretrain step 4230/4882 loss 7.5897 ppl 1977.7 lb 1.000 gnorm 0.31 lr 1.39e-04 823 tok/s  ETA 0.5 h
+13:26:52 pretrain step 4240/4882 loss 7.9622 ppl 2870.3 lb 1.000 gnorm 0.43 lr 1.38e-04 823 tok/s  ETA 0.4 h
+13:27:11 pretrain step 4250/4882 loss 6.3278 ppl 559.9 lb 1.000 gnorm 0.55 lr 1.37e-04 823 tok/s  ETA 0.4 h
+13:27:15 held-out perplexity: fineweb 2666.78  dolma 3035.99  pmc 1370.67  sangraha 41.05
+13:27:35 pretrain step 4260/4882 loss 6.9744 ppl 1068.9 lb 1.000 gnorm 0.33 lr 1.36e-04 823 tok/s  ETA 0.4 h
+13:27:55 pretrain step 4270/4882 loss 3.6831 ppl 39.8 lb 1.000 gnorm 0.28 lr 1.34e-04 824 tok/s  ETA 0.4 h
+13:28:14 pretrain step 4280/4882 loss 3.4993 ppl 33.1 lb 1.000 gnorm 0.46 lr 1.33e-04 824 tok/s  ETA 0.4 h
+13:28:34 pretrain step 4290/4882 loss 7.2714 ppl 1438.6 lb 1.000 gnorm 0.81 lr 1.32e-04 825 tok/s  ETA 0.4 h
+13:28:54 pretrain step 4300/4882 loss 7.7811 ppl 2395.0 lb 1.000 gnorm 0.20 lr 1.31e-04 825 tok/s  ETA 0.4 h
+13:29:13 pretrain step 4310/4882 loss 6.0109 ppl 407.9 lb 1.000 gnorm 1.12 lr 1.30e-04 825 tok/s  ETA 0.4 h
+13:29:33 pretrain step 4320/4882 loss 4.2160 ppl 67.8 lb 1.000 gnorm 1.44 lr 1.29e-04 826 tok/s  ETA 0.4 h
+13:29:53 pretrain step 4330/4882 loss 6.4830 ppl 653.9 lb 1.000 gnorm 0.55 lr 1.28e-04 826 tok/s  ETA 0.4 h
+13:30:12 pretrain step 4340/4882 loss 5.8537 ppl 348.5 lb 1.000 gnorm 0.30 lr 1.27e-04 827 tok/s  ETA 0.4 h
+13:30:32 pretrain step 4350/4882 loss 3.7393 ppl 42.1 lb 1.000 gnorm 0.27 lr 1.26e-04 827 tok/s  ETA 0.4 h
+13:30:52 pretrain step 4360/4882 loss 6.1021 ppl 446.8 lb 1.000 gnorm 0.64 lr 1.25e-04 827 tok/s  ETA 0.4 h
+13:31:11 pretrain step 4370/4882 loss 6.2883 ppl 538.2 lb 1.000 gnorm 0.85 lr 1.24e-04 828 tok/s  ETA 0.4 h
+13:31:31 pretrain step 4380/4882 loss 6.4927 ppl 660.3 lb 1.000 gnorm 0.66 lr 1.23e-04 828 tok/s  ETA 0.3 h
+13:31:51 pretrain step 4390/4882 loss 3.7047 ppl 40.6 lb 1.000 gnorm 0.43 lr 1.22e-04 829 tok/s  ETA 0.3 h
+13:32:10 pretrain step 4400/4882 loss 5.9427 ppl 380.9 lb 1.000 gnorm 0.56 lr 1.21e-04 829 tok/s  ETA 0.3 h
+13:32:32 pretrain step 4410/4882 loss 8.5266 ppl 5047.4 lb 1.000 gnorm 2.10 lr 1.21e-04 829 tok/s  ETA 0.3 h
+13:32:51 pretrain step 4420/4882 loss 8.4811 ppl 4822.8 lb 1.000 gnorm 1.60 lr 1.20e-04 830 tok/s  ETA 0.3 h
+13:33:11 pretrain step 4430/4882 loss 7.9983 ppl 2975.8 lb 1.000 gnorm 1.06 lr 1.19e-04 830 tok/s  ETA 0.3 h
+13:33:31 pretrain step 4440/4882 loss 7.4682 ppl 1751.5 lb 1.000 gnorm 1.30 lr 1.18e-04 830 tok/s  ETA 0.3 h
+13:33:50 pretrain step 4450/4882 loss 5.3313 ppl 206.7 lb 1.000 gnorm 1.05 lr 1.17e-04 831 tok/s  ETA 0.3 h
+13:34:10 pretrain step 4460/4882 loss 7.3263 ppl 1519.7 lb 1.000 gnorm 0.68 lr 1.16e-04 831 tok/s  ETA 0.3 h
+13:34:30 pretrain step 4470/4882 loss 5.4590 ppl 234.9 lb 1.000 gnorm 0.31 lr 1.16e-04 831 tok/s  ETA 0.3 h
+13:34:49 pretrain step 4480/4882 loss 7.7907 ppl 2418.0 lb 1.000 gnorm 0.50 lr 1.15e-04 832 tok/s  ETA 0.3 h
+13:35:09 pretrain step 4490/4882 loss 3.4767 ppl 32.4 lb 1.000 gnorm 0.56 lr 1.14e-04 832 tok/s  ETA 0.3 h
+13:35:29 pretrain step 4500/4882 loss 6.8706 ppl 963.5 lb 1.000 gnorm 0.62 lr 1.14e-04 833 tok/s  ETA 0.3 h
+13:35:33 held-out perplexity: fineweb 2682.36  dolma 3041.63  pmc 1436.18  sangraha 40.61
+13:35:52 pretrain step 4510/4882 loss 6.3614 ppl 579.0 lb 1.000 gnorm 0.60 lr 1.13e-04 833 tok/s  ETA 0.3 h
+13:36:12 pretrain step 4520/4882 loss 5.6364 ppl 280.5 lb 1.000 gnorm 0.67 lr 1.12e-04 833 tok/s  ETA 0.2 h
+13:36:32 pretrain step 4530/4882 loss 5.9795 ppl 395.2 lb 1.000 gnorm 0.62 lr 1.11e-04 833 tok/s  ETA 0.2 h
+13:36:51 pretrain step 4540/4882 loss 7.4125 ppl 1656.5 lb 1.000 gnorm 0.26 lr 1.11e-04 834 tok/s  ETA 0.2 h
+13:37:11 pretrain step 4550/4882 loss 6.6921 ppl 806.0 lb 1.000 gnorm 0.78 lr 1.10e-04 834 tok/s  ETA 0.2 h
+13:37:31 pretrain step 4560/4882 loss 6.7879 ppl 887.0 lb 1.000 gnorm 0.58 lr 1.10e-04 834 tok/s  ETA 0.2 h
+13:37:50 pretrain step 4570/4882 loss 7.1415 ppl 1263.3 lb 1.000 gnorm 0.38 lr 1.09e-04 835 tok/s  ETA 0.2 h
+13:38:10 pretrain step 4580/4882 loss 6.8238 ppl 919.5 lb 1.000 gnorm 0.56 lr 1.08e-04 835 tok/s  ETA 0.2 h
+13:38:30 pretrain step 4590/4882 loss 6.8009 ppl 898.7 lb 1.000 gnorm 1.18 lr 1.08e-04 836 tok/s  ETA 0.2 h
+13:38:49 pretrain step 4600/4882 loss 6.6597 ppl 780.3 lb 1.000 gnorm 0.56 lr 1.07e-04 836 tok/s  ETA 0.2 h
+13:39:11 pretrain step 4610/4882 loss 6.2052 ppl 495.3 lb 1.000 gnorm 0.25 lr 1.07e-04 836 tok/s  ETA 0.2 h
+13:39:30 pretrain step 4620/4882 loss 7.4286 ppl 1683.4 lb 1.000 gnorm 0.22 lr 1.06e-04 837 tok/s  ETA 0.2 h
+13:39:50 pretrain step 4630/4882 loss 8.5952 ppl 5405.6 lb 1.000 gnorm 1.92 lr 1.06e-04 837 tok/s  ETA 0.2 h
+13:40:10 pretrain step 4640/4882 loss 6.5208 ppl 679.1 lb 1.000 gnorm 0.95 lr 1.05e-04 837 tok/s  ETA 0.2 h
+13:40:29 pretrain step 4650/4882 loss 6.8134 ppl 910.0 lb 1.000 gnorm 0.50 lr 1.05e-04 838 tok/s  ETA 0.2 h
+13:40:49 pretrain step 4660/4882 loss 7.0407 ppl 1142.2 lb 1.000 gnorm 0.44 lr 1.05e-04 838 tok/s  ETA 0.2 h
+13:41:09 pretrain step 4670/4882 loss 6.7986 ppl 896.6 lb 1.000 gnorm 0.70 lr 1.04e-04 838 tok/s  ETA 0.1 h
+13:41:28 pretrain step 4680/4882 loss 6.8727 ppl 965.6 lb 1.000 gnorm 0.45 lr 1.04e-04 839 tok/s  ETA 0.1 h
+13:41:48 pretrain step 4690/4882 loss 7.6884 ppl 2182.9 lb 1.000 gnorm 0.53 lr 1.03e-04 839 tok/s  ETA 0.1 h
+13:42:08 pretrain step 4700/4882 loss 6.4243 ppl 616.7 lb 1.000 gnorm 0.45 lr 1.03e-04 839 tok/s  ETA 0.1 h
+13:42:28 pretrain step 4710/4882 loss 6.5255 ppl 682.3 lb 1.000 gnorm 0.64 lr 1.03e-04 840 tok/s  ETA 0.1 h
+13:42:47 pretrain step 4720/4882 loss 6.4786 ppl 651.1 lb 1.000 gnorm 0.38 lr 1.02e-04 840 tok/s  ETA 0.1 h
+13:43:07 pretrain step 4730/4882 loss 6.1654 ppl 476.0 lb 1.000 gnorm 0.33 lr 1.02e-04 840 tok/s  ETA 0.1 h
+13:43:27 pretrain step 4740/4882 loss 7.0729 ppl 1179.5 lb 1.000 gnorm 0.40 lr 1.02e-04 841 tok/s  ETA 0.1 h
+13:43:46 pretrain step 4750/4882 loss 7.3867 ppl 1614.3 lb 1.000 gnorm 0.37 lr 1.02e-04 841 tok/s  ETA 0.1 h
+13:43:50 held-out perplexity: fineweb 2643.25  dolma 2963.27  pmc 1407.76  sangraha 40.05
+13:44:10 pretrain step 4760/4882 loss 6.9280 ppl 1020.5 lb 1.000 gnorm 0.46 lr 1.01e-04 841 tok/s  ETA 0.1 h
+13:44:30 pretrain step 4770/4882 loss 6.3431 ppl 568.6 lb 1.000 gnorm 0.73 lr 1.01e-04 841 tok/s  ETA 0.1 h
+13:44:49 pretrain step 4780/4882 loss 6.5130 ppl 673.8 lb 1.000 gnorm 0.87 lr 1.01e-04 842 tok/s  ETA 0.1 h
+13:45:09 pretrain step 4790/4882 loss 5.8068 ppl 332.5 lb 1.000 gnorm 0.48 lr 1.01e-04 842 tok/s  ETA 0.1 h
+13:45:29 pretrain step 4800/4882 loss 6.4845 ppl 654.9 lb 1.000 gnorm 0.44 lr 1.01e-04 842 tok/s  ETA 0.1 h
+13:45:50 pretrain step 4810/4882 loss 7.0574 ppl 1161.4 lb 1.000 gnorm 0.38 lr 1.00e-04 843 tok/s  ETA 0.0 h
+13:46:09 pretrain step 4820/4882 loss 7.1245 ppl 1242.0 lb 1.000 gnorm 0.63 lr 1.00e-04 843 tok/s  ETA 0.0 h
+13:46:29 pretrain step 4830/4882 loss 6.4377 ppl 625.0 lb 1.000 gnorm 0.75 lr 1.00e-04 843 tok/s  ETA 0.0 h
+13:46:49 pretrain step 4840/4882 loss 6.9895 ppl 1085.2 lb 1.000 gnorm 0.63 lr 1.00e-04 844 tok/s  ETA 0.0 h
+13:47:08 pretrain step 4850/4882 loss 6.5895 ppl 727.5 lb 1.000 gnorm 0.42 lr 1.00e-04 844 tok/s  ETA 0.0 h
+13:47:28 pretrain step 4860/4882 loss 7.2357 ppl 1388.1 lb 1.000 gnorm 0.35 lr 1.00e-04 844 tok/s  ETA 0.0 h
+13:47:48 pretrain step 4870/4882 loss 3.6330 ppl 37.8 lb 1.000 gnorm 0.42 lr 1.00e-04 845 tok/s  ETA 0.0 h
+13:48:08 pretrain step 4880/4882 loss 6.1013 ppl 446.5 lb 1.000 gnorm 0.50 lr 1.00e-04 845 tok/s  ETA 0.0 h
+13:48:12 pretrain: milestone 10M tokens -> runs_bench/s-moe-1/pretrain/milestone_10M.pt
+13:48:12 probe at 10M tokens: 150 steps x 4, lr 0.0003
+13:55:24 probe 10M: EM 0.0  F1 0.0  answer-NLL 3.854 (7 min)
+13:55:24 
+Fixed Hindi-QA teachability probe (train: chaii-hi, test: 300 XQuAD-hi; identical recipe at every checkpoint)
+
+| Pretraining tokens | EM % | F1 % | answer NLL | answer PPL |
+|---|---|---|---|---|
+| 0 (random init) | 0.0 | 0.1 | 11.064 | 63844.9 |
+| 1M | 0.0 | 0.0 | 5.159 | 174.0 |
+| 2.5M | 0.0 | 0.0 | 4.543 | 94.0 |
+| 5M | 0.0 | 0.0 | 4.108 | 60.8 |
+| 7.5M | 0.0 | 0.0 | 3.866 | 47.7 |
+| 10M | 0.0 | 0.0 | 3.854 | 47.2 |
+13:55:24 pretrain: done -> runs_bench/s-moe-1/pretrain/final.pt
+13:55:27 preset s-moe-1: fly-brain MoE, 2 layers x 1 expert brains
+13:55:32 connectome: 166,700 neurons, 6,242,085 connections (>= 5 syn), 18,926 live inputs, 1,314 descending outputs, 902 modulatory, 11,779 cell types, wiring=real
+13:55:36 evaluating pretrain: runs_bench/s-moe-1/pretrain/final.pt
+/workspace/flymind/flymind.py:261: UserWarning: Sparse invariant checks are implicitly disabled. Memory errors (e.g. SEGFAULT) will occur when operating on a sparse tensor which violates the invariants, but checks incur performance overhead. To silence this warning, explicitly opt in or out. See `torch.sparse.check_sparse_tensor_invariants.__doc__` for guidance.  (Triggered internally at /__w/pytorch/pytorch/aten/src/ATen/Context.cpp:916.)
+  return torch.sparse.mm(torch.sparse_csr_tensor(S.crow, S.col, v.detach(), size=S.shape), a)
+/workspace/flymind/flymind.py:261: UserWarning: Sparse CSR tensor support is in beta state. If you miss a functionality in the sparse tensor support, please submit a feature request to https://github.com/pytorch/pytorch/issues. (Triggered internally at /__w/pytorch/pytorch/aten/src/ATen/SparseCsrTensorImpl.cpp:49.)
+  return torch.sparse.mm(torch.sparse_csr_tensor(S.crow, S.col, v.detach(), size=S.shape), a)
+13:55:55 held-out perplexity: fineweb 2565.99  dolma 2803.89  pmc 1425.50  sangraha 38.70
+13:55:55 --- 'The history of India'
+ of home of does to order the resource and software and back for especially inmath importantCR221). The this *B was that the�1^900]\ally].617]( the before no an a indicatingre *
+
+in, where the the book determined,                     
+13:55:56 --- 'भारत की राजधानी'
+� त।ति स्रोो शस्र्नीररेस हो प सो षर दां से।र�ीसे तर को उेगडानलहे ल
+13:55:57 --- 'Symptoms of iron-deficiency anaemia include'
+up aimed effect ', those, the the the the systems and to the the a the the findings in timesil, and the other ensure to in an challenge \�"} in deous their most 8}
+2369]\B-1 00, and same the a
+13:55:57 --- 'प्रकाश संश्लेषण को सरल शब्दों में समझाइए।'
+ हं क जेसनादितरेई्त सव प तिं सपां म कल सीर यं रयनो वी के ईयेरू जम्�
+13:55:57 wrote runs_bench/s-moe-1/eval.json

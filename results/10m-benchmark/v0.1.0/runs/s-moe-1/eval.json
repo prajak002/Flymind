@@ -1,0 +1,16 @@
+{
+  "stage": "pretrain",
+  "checkpoint": "runs_bench/s-moe-1/pretrain/final.pt",
+  "perplexity": {
+    "fineweb": 2565.9935777904548,
+    "dolma": 2803.8893322719073,
+    "pmc": 1425.5004923973622,
+    "sangraha": 38.70171805842289
+  },
+  "samples": {
+    "The history of India": " of home of does to order the resource and software and back for especially inmath importantCR221). The this *B was that the�1^900]\\ally].617]( the before no an a indicatingre *\n\nin, where the the book determined,                     ",
+    "भारत की राजधानी": "� त।ति स्रोो शस्र्नीररेस हो प सो षर दां से।र�ीसे तर को उेगडानलहे ल",
+    "Symptoms of iron-deficiency anaemia include": "up aimed effect ', those, the the the the systems and to the the a the the findings in timesil, and the other ensure to in an challenge \\�\"} in deous their most 8}\n2369]\\B-1 00, and same the a",
+    "प्रकाश संश्लेषण को सरल शब्दों में समझाइए।": " हं क जेसनादितरेई्त सव प तिं सपां म कल सीर यं रयनो वी के ईयेरू जम्�"
+  }
+}

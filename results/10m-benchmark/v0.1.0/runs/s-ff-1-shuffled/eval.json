@@ -1,0 +1,16 @@
+{
+  "stage": "pretrain",
+  "checkpoint": "runs_bench/s-ff-1-shuffled/pretrain/final.pt",
+  "perplexity": {
+    "fineweb": 2046.6027752066982,
+    "dolma": 2268.7761004749664,
+    "pmc": 1111.6458783111425,
+    "sangraha": 26.482816606956575
+  },
+  "samples": {
+    "The history of India": ",, the indeed.\n effects of been the cases of theThis was two tested on significant a a project for either a been feel in be impact that the control, that of more diseases on the Col and been the total, to a identified of other in the additional that or all is 3�",
+    "भारत की राजधानी": " वाअ सू र्ली ए्रर ताभे जे जू धारित एन को टागोात्रव इसी रें अत",
+    "Symptoms of iron-deficiency anaemia include": " three the basal of the requirements, and Research polym) and the compromised and not the metabolic to users.0.111630.0.05) [@B3011756, [@24610.31.0.00.",
+    "प्रकाश संश्लेषण को सरल शब्दों में समझाइए।": " दा कि त की हे असह्स मेंरही बा अरिदिइ यारे विनें्नों तास्से पे अ"
+  }
+}

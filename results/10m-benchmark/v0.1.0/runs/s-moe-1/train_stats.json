@@ -1,0 +1,15 @@
+{
+  "stage": "pretrain",
+  "arch": "moe",
+  "neuron": null,
+  "brains": 1,
+  "layers": 2,
+  "preset": "s-moe-1",
+  "params": 114501396,
+  "steps": 4882,
+  "tokens": 9998336,
+  "seconds": 12264.468499660492,
+  "tokens_per_s": 815.227826650358,
+  "gpus": 1,
+  "peak_gpu_gb": 21.58418944
+}

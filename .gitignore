@@ -1,0 +1,13 @@
+# data and model outputs that do not belong in git
+/data/
+/runs/
+/runs_bench/
+*.pt
+*.safetensors
+*.npz
+*.npy
+.hf_home/
+__pycache__/
+*.egg-info/
+build/
+.venv/

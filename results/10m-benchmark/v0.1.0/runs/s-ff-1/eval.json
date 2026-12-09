@@ -1,0 +1,16 @@
+{
+  "stage": "pretrain",
+  "checkpoint": "runs_bench/s-ff-1/pretrain/final.pt",
+  "perplexity": {
+    "fineweb": 2021.982784404809,
+    "dolma": 2259.0790608161133,
+    "pmc": 1073.453635032132,
+    "sangraha": 23.800610542570066
+  },
+  "samples": {
+    "The history of India": " one them of cytok of in do be be�ine were T through the values of a express control the type as social role has be be be able with information in the oldest during novel theurg waro, which are the function of being this showing the WHO and immune and but the manuscript of the",
+    "भारत की राजधानी": " आकुं अकहलो पक्कीसी आं शू्गी न्लर॰्त नरन तरे की ती नो य्र्रर म",
+    "Symptoms of iron-deficiency anaemia include": " the time is two selected are provided that the]), of the).\n\n study. The main B But and the time ofz ≥ of randomly sequences of the Uy and the Is, available and be an confused to feeling, the previously an the levels. However in parts a most are a human and ",
+    "प्रकाश संश्लेषण को सरल शब्दों में समझाइए।": " किर इद रेरिस कोनित दमोर्त कु काए स जा थे रीरिता बी हैनाश शोरयल्क"
+  }
+}

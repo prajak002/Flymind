@@ -1,0 +1,16 @@
+{
+  "stage": "pretrain",
+  "checkpoint": "runs_bench/s-transformer/pretrain/final.pt",
+  "perplexity": {
+    "fineweb": 1091.562952176076,
+    "dolma": 1209.3376576265555,
+    "pmc": 482.36198616008494,
+    "sangraha": 13.811512633765425
+  },
+  "samples": {
+    "The history of India": ". In addition, we are within the effect of the°C in the whole protein expression of our natural-1 cells may not be uneterized with *V*-v1.2213 and *P* are highly adjusted for * samples. Analyzed thehttps://wwwabstracti*",
+    "भारत की राजधानी": " में को व्होटीम देशा है। नही हैं।\nकोपा तैजरके कुखे गुल्यदर इसक",
+    "Symptoms of iron-deficiency anaemia include": " the Nationalological disease are included in a greater sample of P stringiu \\[[@B14]\\]. transfection this is even the number of the inter involve the two assessment and increase inl11196 \\[[@B10]\\]. Several *T*β* is",
+    "प्रकाश संश्लेषण को सरल शब्दों में समझाइए।": " नह आगहे देश जीते दोट कॉमों के वरूर्या था होगोगे हैं। वाजूरो"
+  }
+}

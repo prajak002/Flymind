@@ -1,0 +1,16 @@
+{
+  "stage": "pretrain",
+  "checkpoint": "/workspace/flymind/runs_bench/s-attnff-1/pretrain/final.pt",
+  "perplexity": {
+    "fineweb": 1261.8168152412475,
+    "dolma": 1406.7685259818172,
+    "pmc": 594.8332406394879,
+    "sangraha": 14.986967027354876
+  },
+  "samples": {
+    "The history of India": " of the manuscript. As even the key study, the light of the-Hving out of the total of the four and is not only in the majority of activity is shown in the data ([@bib5]).\n\nThe authors declare that the anti can be a 45% of the system",
+    "भारत की राजधानी": " की देखितो में लिलेवल्चाराजा संदाज्सी और चलके लोड़मिरार जितर ल",
+    "Symptoms of iron-deficiency anaemia include": " density in knowledge. A Research along with the N-F City for the *C*als and F11a* gene in the sections of the error in a project. The input between the population, the same test size, the lesser-induced great data were not already indicated that using the 5",
+    "प्रकाश संश्लेषण को सरल शब्दों में समझाइए।": " इसी प्रेंड़ा पर नहीं हैं।\n भी लियात होई है । इस बड़े हुए है, द"
+  }
+}

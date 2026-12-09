@@ -1,0 +1,15 @@
+{
+  "stage": "pretrain",
+  "arch": "colony",
+  "neuron": "ff",
+  "brains": 1,
+  "layers": 0,
+  "preset": "s-ff-1",
+  "params": 96677059,
+  "steps": 4882,
+  "tokens": 9998336,
+  "seconds": 6182.656048536301,
+  "tokens_per_s": 1617.158697088937,
+  "gpus": 1,
+  "peak_gpu_gb": 21.21132288
+}

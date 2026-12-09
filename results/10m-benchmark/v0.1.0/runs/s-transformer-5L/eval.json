@@ -1,0 +1,16 @@
+{
+  "stage": "pretrain",
+  "checkpoint": "runs_bench/s-transformer-5L/pretrain/final.pt",
+  "perplexity": {
+    "fineweb": 1043.484826136823,
+    "dolma": 1167.5482194465571,
+    "pmc": 436.07632420055006,
+    "sangraha": 12.601217388547921
+  },
+  "samples": {
+    "The history of India": " between these state with company of the room temperature is that the age of theइ and resolution of the samples under future and�्रीन कर पर जौर आग्यान में तरने बाकिंह �",
+    "भारत की राजधानी": " विली ने बाल इन उसके पारिवर्काला को आपागरिस राज्ट करते हो तो आपम",
+    "Symptoms of iron-deficiency anaemia include": " the early place of several authors. BlandPatients with at the post fraction of the overnight against the new second. Figure 110.40, 5.0670.05 and 6.6%   51.0% CO~ =",
+    "प्रकाश संश्लेषण को सरल शब्दों में समझाइए।": " को रहा लगके तर्टी जिस्टी नहीं भी उनके एकी है इससे तके पर्वह व"
+  }
+}

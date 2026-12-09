@@ -1,0 +1,1992 @@
+#!/usr/bin/env python3
+"""
+flymind.py - FlyMind: language models built on the MALE fruit-fly connectome (MaleCNS v1.0, 166,700 neurons,
+6,242,085 connections with >= 5 synapses), pretrained from scratch with checkpoints and a teachability probe.
+
+ONE FILE, EVERY VARIANT
+  --neuron  state | attn | spiking | ff | attnff   the neuron architecture inside the fly brain
+  --brains  1 | 10 | 50                     how many connected copies of the male brain
+  presets   s-<neuron>-<brains>  short run, one H100 (50M / 10M / 1M tokens for 1 / 10 / 50 brains)
+            l-<neuron>-<brains>  long run, multi-GPU full pipeline (3B pretrain -> 100M mid-train -> 100M SFT)
+            xl-<neuron>-10 / -50 the original large colonies: 2,048-wide stream, all-to-all links, full GNCA,
+                                 1 / 5 SwiGLU blocks (xl-state-50 = the 1.5B-parameter 50-brain model)
+            s-/l-moe-<1|10|50>, xl-moe-<10|50>   mixture of fly-brain experts (ff neurons), <E> expert brains per layer
+            s-transformer, s-gru, l-transformer, l-gru   non-fly control baselines
+
+  python prepare_male_flybrain.py data/male_cns
+  python flymind.py params --preset l-attn-10          # exact parameter table
+  python flymind.py pretrain --preset s-state-1        # short run (probes at every milestone)
+  torchrun --nproc_per_node 8 flymind.py all --preset l-ff-50   # long run on 8 GPUs
+  bash bench.sh k1                                      # the plan's phases (FlyMind_Plan.docx)
+
+NEURON ARCHITECTURES (all on the same male wiring, Dale's law, trained multiplier per connection)
+  state    recurrent rate neuron with an S-dim state; synaptic input = sum over real synapses gated per edge by
+           GNCA: sigmoid(biological prior + neuromodulation + content q_post.k_pre); selective retention gamma
+  attn     attention neuron: softmax over its OWN presynaptic partners with the GNCA score (connectome-masked
+           attention), plus the same recurrent state and retention
+  spiking  leaky integrate-and-fire: v <- 4 tanh((beta v + input - spike*thr)/4), spike = 1[v > thr] (surrogate grad)
+  ff       normal feed-forward neuron: no state; each token's signal makes 3 synaptic hops through the wiring;
+           brains act as mixture-of-experts (each token visits its top-2 brains only)
+  attnff   feed-forward ATTENTION neuron: no state; at each of the 3 hops every neuron attends (softmax) over its own
+           presynaptic partners, scored by the synapse's code + the token's context + both neurons' activities
+
+MOE (--arch moe): layers of [causal self-attention -> mixture of E expert male brains with ff neurons, top-2
+  routing, load-balancing loss]; the output reads only the last layer's brain messages (via self-attention).
+
+ATTENTION IN EVERY VARIANT
+  * causal self-attention over the tokens before the brains read them
+  * causal self-attention over the brains' messages before the output
+  * state / attn / spiking: GNCA edge attention + a linear-attention memory written from brain messages
+  Predictions are read ONLY from the brains' descending neurons (strict bottleneck; bypass test).
+
+TRAINING (Ai2 / OLMo recipe): pretrain (FineWeb-Edu, Dolma 3, PMC OA, Sangraha Hindi, optional MIMIC ICD coding)
+  -> mid-train (Dolmino) -> SFT (Dolci-Instruct). Backpropagation only. Checkpoints: latest.pt every 200 steps,
+  step_*.pt every 2,000, milestone_*.pt at token milestones (with the fixed Hindi-QA teachability probe), final.pt.
+"""
+import argparse
+import collections
+import gzip
+import io
+import json
+import math
+import os
+import queue
+import random
+import re
+import string
+import sys
+import threading
+import time
+import unicodedata
+from datetime import timedelta
+
+import numpy as np
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+CHANNELS = {"ACH": 0, "GABA": 1, "GLUT": 2, "HIS": 3, "DA": 4, "SER": 4, "OCT": 4, "UNK": 5}
+SIGN = {"ACH": 1.0, "GABA": -1.0, "GLUT": -1.0, "HIS": -1.0, "DA": 1.0, "SER": 1.0, "OCT": 1.0, "UNK": 1.0}
+N_CH = 6
+TOKENIZER = "Qwen/Qwen2.5-32B-Instruct"     # 151,665 tokens, strong Indic + code coverage
+
+# ============================================================================ small utils
+RANK, WORLD, LOCAL = int(os.environ.get("RANK", 0)), int(os.environ.get("WORLD_SIZE", 1)), int(os.environ.get("LOCAL_RANK", 0))
+
+
+def log(*a):
+    if RANK == 0:
+        print(time.strftime("%H:%M:%S"), *a, flush=True)
+
+
+def device():
+    return torch.device(f"cuda:{LOCAL}" if torch.cuda.is_available() else "cpu")
+
+
+def load_tokenizer():
+    from transformers import AutoTokenizer
+    return AutoTokenizer.from_pretrained(TOKENIZER)
+
+
+# ============================================================================ connectome -> colony graph
+def load_graph(a):
+    """Male CNS graph with transmitter channels, Dale signs, roles, cell types and modulatory neurons."""
+    import pandas as pd
+    neu = pd.read_csv(os.path.join(a.data_dir, "neurons.csv.gz"), keep_default_na=False)
+    E = np.load(os.path.join(a.data_dir, "edges.npz"))
+    keep = E["syn"] >= a.min_syn
+    pre, post, syn = E["pre"][keep].astype(np.int64), E["post"][keep].astype(np.int64), E["syn"][keep].astype(np.float32)
+    if a.subsample_neurons:                                  # smoke tests only: a random sub-brain
+        rng = np.random.default_rng(0)
+        must = np.where(neu.role.isin(["output"]) | neu.nt.isin(["DA", "SER", "OCT"]))[0]
+        must = rng.choice(must, min(len(must), a.subsample_neurons // 3), replace=False)
+        rest = rng.choice(np.setdiff1d(np.arange(len(neu)), must), a.subsample_neurons - len(must), replace=False)
+        sel = np.sort(np.concatenate([must, rest]))
+        remap = -np.ones(len(neu), np.int64); remap[sel] = np.arange(len(sel))
+        m = (remap[pre] >= 0) & (remap[post] >= 0)
+        pre, post, syn = remap[pre[m]], remap[post[m]], syn[m]
+        neu = neu.iloc[sel].reset_index(drop=True)
+    n = len(neu)
+    if a.wiring == "shuffled":                               # control: same degrees and weights, random targets
+        post = np.random.default_rng(0).permutation(post)
+        key = pre * n + post
+        ok = pre != post
+        key, syn = key[ok], syn[ok]
+        uk, inv = np.unique(key, return_inverse=True)
+        syn = np.bincount(inv, weights=syn).astype(np.float32)
+        pre, post = uk // n, uk % n
+    nt = neu.nt.values
+    chan = np.array([CHANNELS.get(x, 5) for x in nt], np.int64)
+    sign = np.array([SIGN.get(x, 1.0) for x in nt], np.float32)
+    norm = np.bincount(post, weights=syn, minlength=n) + 1e-6
+    base = sign[pre] * syn / norm[post]
+    outdeg = np.bincount(pre, minlength=n)
+    inp = np.where((neu.role.values == "input") & (outdeg > 0))[0]
+    outp = np.where(neu.role.values == "output")[0]
+    mod = np.where(np.isin(nt, ["DA", "SER", "OCT"]))[0]
+    tlab = neu["type"].where(neu["type"] != "", neu["class"].where(neu["class"] != "", neu.superclass))
+    type_id, tnames = pd.factorize(tlab)
+    nt_code = np.array([["ACH", "GABA", "GLUT", "HIS", "DA", "SER", "OCT", "UNK"].index(x)
+                        if x in ("ACH", "GABA", "GLUT", "HIS", "DA", "SER", "OCT") else 7 for x in nt], np.int64)
+    g = dict(n=n, pre=pre, post=post, chan_e=chan[pre], base=base.astype(np.float32), sign=sign,
+             syn=syn.astype(np.float32), nt_code=nt_code,
+             type_id=type_id.astype(np.int64), n_types=len(tnames),
+             inp=inp, outp=outp, mod=mod)
+    log(f"connectome: {n:,} neurons, {len(pre):,} connections (>= {a.min_syn} syn), {len(inp):,} live inputs, "
+        f"{len(outp):,} descending outputs, {len(mod):,} modulatory, {len(tnames):,} cell types, "
+        f"wiring={a.wiring}")
+    return g
+
+
+# ============================================================================ shared building blocks
+class TiedLMMixin:
+    """Shared output head: next-token logits against the tied input embedding, chunked loss."""
+
+    def logits(self, feats):
+        return self.logit_scale * (self.norm(feats) @ self.emb.weight.t()) / math.sqrt(self.D) + self.out_bias
+
+    def token_nll(self, feats, targets, mask, chunk=2048):
+        from torch.utils.checkpoint import checkpoint
+        f = feats.reshape(-1, feats.shape[-1])
+        y, m = targets.reshape(-1), mask.reshape(-1).to(f.dtype)
+        tot = f.new_zeros(())
+
+        def part(ff, yy, mm):
+            return (F.cross_entropy(self.logits(ff), yy, reduction="none") * mm).sum()
+        for i in range(0, f.shape[0], chunk):
+            args = (f[i:i + chunk], y[i:i + chunk], m[i:i + chunk])
+            tot = tot + (checkpoint(part, *args, use_reentrant=False) if torch.is_grad_enabled() else part(*args))
+        return tot
+
+    def _init_head(self, vocab, D):
+        self.D = D
+        self.emb = nn.Embedding(vocab, D)
+        nn.init.normal_(self.emb.weight, std=1.0)
+        self.norm = nn.LayerNorm(D)
+        self.out_bias = nn.Parameter(torch.zeros(vocab))
+        self.logit_scale = nn.Parameter(torch.tensor(0.1))
+
+
+def segment_info(reset):
+    """Positions inside each document and a causal, document-blocked attention mask from reset flags."""
+    B, T = reset.shape
+    idx = torch.arange(T, device=reset.device)
+    start = torch.cummax(idx[None] * reset, dim=1).values
+    pos = idx[None] - start
+    seg = reset.cumsum(1)
+    mask = (seg[:, :, None] == seg[:, None, :]) & (idx[None, :, None] >= idx[None, None, :])
+    return pos, mask[:, None]
+
+
+class Attention(nn.Module):
+    def __init__(self, D, head_dim=64):
+        super().__init__()
+        self.h, self.hd = max(1, D // head_dim), head_dim
+        self.qkv = nn.Linear(D, 3 * self.h * self.hd, bias=False)
+        self.out = nn.Linear(self.h * self.hd, D, bias=False)
+        nn.init.zeros_(self.out.weight)
+
+    def rope(self, x, pos):
+        half = self.hd // 2
+        freq = 10000 ** (-torch.arange(half, device=x.device, dtype=x.dtype) / half)
+        ang = pos[:, None, :, None].to(x.dtype) * freq                   # [B,1,T,half]
+        x1, x2 = x[..., :half], x[..., half:]
+        return torch.cat([x1 * ang.cos() - x2 * ang.sin(), x1 * ang.sin() + x2 * ang.cos()], -1)
+
+    def forward(self, x, pos, mask, head_gain=None):
+        B, T, _ = x.shape
+        q, k, v = self.qkv(x).view(B, T, 3, self.h, self.hd).permute(2, 0, 3, 1, 4)
+        y = F.scaled_dot_product_attention(self.rope(q, pos), self.rope(k, pos), v, attn_mask=mask).transpose(1, 2)
+        if head_gain is not None:                                        # [B, T, heads] neuromodulatory gain
+            y = y * head_gain[..., None]
+        return self.out(y.reshape(B, T, -1))
+
+
+class AttnBlock(nn.Module):
+    """Pre-norm causal self-attention (+ optional SwiGLU) with residuals."""
+
+    def __init__(self, D, mlp_mult=0.0):
+        super().__init__()
+        self.ln = nn.LayerNorm(D)
+        self.attn = Attention(D)
+        self.mlp = SwiGLU(D, mlp_mult) if mlp_mult > 0 else None
+
+    def forward(self, x, pos, mask):
+        x = x + self.attn(self.ln(x), pos, mask)
+        return self.mlp(x) if self.mlp is not None else x
+
+
+class SwiGLU(nn.Module):
+    """Pre-norm gated MLP (zero-initialised output: starts as identity). Input side only: it prepares what
+    the brains read, it can never reach the output without passing through neurons."""
+
+    def __init__(self, D, mult):
+        super().__init__()
+        H = int(mult * D)
+        self.norm = nn.LayerNorm(D)
+        self.up = nn.Linear(D, 2 * H, bias=False)
+        self.down = nn.Linear(H, D, bias=False)
+        nn.init.zeros_(self.down.weight)
+
+    def forward(self, x):
+        a, b = self.up(self.norm(x)).chunk(2, -1)
+        return x + self.down(F.silu(a) * b)
+
+
+class CSRGraph:
+    """One brain's synapses as CSR (rows = target neuron) plus its transpose, built once."""
+
+    def __init__(self, g, dev):
+        rows, cols, n = g["post"], g["pre"], g["n"]
+        order = np.lexsort((cols, rows))
+        self.order = order
+        r, c = rows[order], cols[order]
+        self.shape = (n, n)
+        self.row = torch.from_numpy(r).to(dev)
+        self.col = torch.from_numpy(c).to(dev)
+        self.crow = torch.from_numpy(np.concatenate([[0], np.cumsum(np.bincount(r, minlength=n))])).to(dev)
+        permT = np.lexsort((r, c))
+        self.permT = torch.from_numpy(permT).to(dev)
+        self.colT = torch.from_numpy(r[permT]).to(dev)
+        self.crowT = torch.from_numpy(np.concatenate([[0], np.cumsum(np.bincount(c, minlength=n))])).to(dev)
+
+
+class EdgeSpMM(torch.autograd.Function):
+    """out = W a for sparse W with per-edge values v; dL/dv computed only on real edges (no dense N x N)."""
+
+    @staticmethod
+    def forward(ctx, v, a, S):
+        ctx.save_for_backward(v, a)
+        ctx.S = S
+        return torch.sparse.mm(torch.sparse_csr_tensor(S.crow, S.col, v.detach(), size=S.shape), a)
+
+    @staticmethod
+    def backward(ctx, g):
+        v, a = ctx.saved_tensors
+        S = ctx.S
+        gv = ga = None
+        if ctx.needs_input_grad[1]:
+            ga = torch.sparse.mm(torch.sparse_csr_tensor(S.crowT, S.colT, v.detach()[S.permT], size=S.shape), g)
+        if ctx.needs_input_grad[0]:
+            gv = torch.empty_like(v)
+            step = max(1, (1 << 26) // max(1, g.shape[1]))
+            for i in range(0, v.numel(), step):
+                gv[i:i + step] = (g[S.row[i:i + step]] * a[S.col[i:i + step]]).sum(1)
+        return gv, ga, None
+
+
+
+# ============================================================================ connectome edge kernels (GNCA)
+class EdgeGraph:
+    """The male connectome's edges, shared by every brain: sorted by target neuron, stored once
+    (brain k's neuron ids are the same ids offset by k*N, so no K-times-larger index arrays exist)."""
+
+    def __init__(self, g, dev):
+        order = np.argsort(g["post"], kind="stable")
+        self.order = order
+        self.pre = torch.from_numpy(g["pre"][order]).to(dev)
+        self.post = torch.from_numpy(g["post"][order]).to(dev)
+        self.E, self.n = len(order), g["n"]
+
+
+class GatedEdgeAgg(torch.autograd.Function):
+    """GNCA message passing on the real graph (paper sec. 8.1-8.2, 9.1-9.2), for K brains at once:
+
+        logit_e,b = s_e + z_e . mu_k,b + q_k,post(e),b . k_k,pre(e),b          (prior + modulation + content)
+        M_k,i,b   = sum_{e: post(e)=i} sigmoid(logit_e,b) * w_k,e * rate_k,pre(e),b
+
+    Gates are never stored: forward and backward run over edge chunks and the backward recomputes them,
+    so memory is O(N) per step instead of O(edges x batch)."""
+
+    @staticmethod
+    def forward(ctx, rate, q, kk, w, s, z, mu, G, chunk):
+        K, n, B = rate.shape
+        out = rate.new_zeros(K, n, B)
+        content = q.numel() > 0
+        for k in range(K):
+            for a in range(0, G.E, chunk):
+                pre, post = G.pre[a:a + chunk], G.post[a:a + chunk]
+                l = s[a:a + chunk, None] + z[a:a + chunk] @ mu[k]
+                if content:
+                    l = l + (q[k][post] * kk[k][pre]).sum(1)
+                out[k].index_add_(0, post, torch.sigmoid(l) * w[k, a:a + chunk, None] * rate[k][pre])
+        ctx.save_for_backward(rate, q, kk, w, s, z, mu)
+        ctx.G, ctx.chunk = G, chunk
+        return out
+
+    @staticmethod
+    def backward(ctx, go):
+        rate, q, kk, w, s, z, mu = ctx.saved_tensors
+        G, chunk = ctx.G, ctx.chunk
+        K = rate.shape[0]
+        content = q.numel() > 0
+        g_rate, g_w = torch.zeros_like(rate), torch.zeros_like(w)
+        g_s, g_z, g_mu = torch.zeros_like(s), torch.zeros_like(z), torch.zeros_like(mu)
+        g_q, g_k = (torch.zeros_like(q), torch.zeros_like(kk)) if content else (None, None)
+        for k in range(K):
+            for a in range(0, G.E, chunk):
+                b = a + chunk
+                pre, post = G.pre[a:b], G.post[a:b]
+                l = s[a:b, None] + z[a:b] @ mu[k]
+                if content:
+                    qp, kp = q[k][post], kk[k][pre]
+                    l = l + (qp * kp).sum(1)
+                gt = torch.sigmoid(l)
+                Go, rp, we = go[k][post], rate[k][pre], w[k, a:b, None]
+                g_w[k, a:b] = (Go * gt * rp).sum(1)
+                g_rate[k].index_add_(0, pre, Go * gt * we)
+                dl = Go * we * rp * gt * (1 - gt)                        # d loss / d gate logit
+                g_s[a:b] += dl.sum(1)
+                g_z[a:b] += dl @ mu[k].t()
+                g_mu[k] += z[a:b].t() @ dl
+                if content:
+                    g_q[k].index_add_(0, post, dl[:, None, :] * kp)
+                    g_k[k].index_add_(0, pre, dl[:, None, :] * qp)
+        return g_rate, g_q, g_k, g_w, g_s, g_z, g_mu, None, None
+
+
+class SoftmaxEdgeAgg(torch.autograd.Function):
+    """Connectome-masked attention (paper Hypothesis III) for K brains: every neuron attends over its OWN
+    presynaptic partners only, with the GNCA score (biological prior + modulation + content):
+
+        logit_e,b = s_e + z_e . mu_k,b + q_post(e),b . k_pre(e),b
+        alpha_e,b = softmax of logit over the incoming synapses of post(e)
+        M_i,b     = sum_{e -> i} alpha_e,b * w_e * rate_pre(e),b
+
+    Forward = two chunked passes (per-neuron max, then normaliser + numerator); backward recomputes alpha:
+        dL/dlogit_e = alpha_e * g_i * (w_e r_j - M_i)."""
+
+    @staticmethod
+    def _logits(k, a, b, s, z, mu, q, kk, G, content):
+        pre, post = G.pre[a:b], G.post[a:b]
+        l = s[a:b, None] + z[a:b] @ mu[k]
+        if content:
+            l = l + (q[k][post] * kk[k][pre]).sum(1)
+        return pre, post, l
+
+    @staticmethod
+    def forward(ctx, rate, q, kk, w, s, z, mu, G, chunk):
+        K, n, B = rate.shape
+        content = q.numel() > 0
+        mx = rate.new_full((K, n, B), float("-inf"))
+        Z, num = rate.new_zeros(K, n, B), rate.new_zeros(K, n, B)
+        for k in range(K):
+            for a in range(0, G.E, chunk):
+                pre, post, l = SoftmaxEdgeAgg._logits(k, a, a + chunk, s, z, mu, q, kk, G, content)
+                mx[k].scatter_reduce_(0, post[:, None].expand(-1, B), l, "amax", include_self=True)
+            for a in range(0, G.E, chunk):
+                pre, post, l = SoftmaxEdgeAgg._logits(k, a, a + chunk, s, z, mu, q, kk, G, content)
+                ex = torch.exp(l - mx[k][post])
+                Z[k].index_add_(0, post, ex)
+                num[k].index_add_(0, post, ex * w[k, a:a + chunk, None] * rate[k][pre])
+        out = num / Z.clamp_min(1e-30)
+        ctx.save_for_backward(rate, q, kk, w, s, z, mu, mx, Z, out)
+        ctx.G, ctx.chunk = G, chunk
+        return out
+
+    @staticmethod
+    def backward(ctx, go):
+        rate, q, kk, w, s, z, mu, mx, Z, out = ctx.saved_tensors
+        G, chunk = ctx.G, ctx.chunk
+        K = rate.shape[0]
+        content = q.numel() > 0
+        g_rate, g_w = torch.zeros_like(rate), torch.zeros_like(w)
+        g_s, g_z, g_mu = torch.zeros_like(s), torch.zeros_like(z), torch.zeros_like(mu)
+        g_q, g_k = (torch.zeros_like(q), torch.zeros_like(kk)) if content else (None, None)
+        for k in range(K):
+            for a in range(0, G.E, chunk):
+                b = a + chunk
+                pre, post, l = SoftmaxEdgeAgg._logits(k, a, b, s, z, mu, q, kk, G, content)
+                al = torch.exp(l - mx[k][post]) / Z[k][post]
+                Go, rp, we = go[k][post], rate[k][pre], w[k, a:b, None]
+                g_w[k, a:b] = (Go * al * rp).sum(1)
+                g_rate[k].index_add_(0, pre, Go * al * we)
+                dl = al * Go * (we * rp - out[k][post])
+                g_s[a:b] += dl.sum(1)
+                g_z[a:b] += dl @ mu[k].t()
+                g_mu[k] += z[a:b].t() @ dl
+                if content:
+                    g_q[k].index_add_(0, post, dl[:, None, :] * kk[k][pre])
+                    g_k[k].index_add_(0, pre, dl[:, None, :] * q[k][post])
+        return g_rate, g_q, g_k, g_w, g_s, g_z, g_mu, None, None
+
+
+def spike_fn(x, sharpness=4.0, dampening=0.3):
+    """Heaviside spike in the forward pass; dampened sigmoid surrogate gradient in the backward pass
+    (pseudo-derivative scaled by 0.3, as in Bellec et al.'s recurrent spiking networks, so gradients do not
+    explode through hundreds of recurrent time steps)."""
+    sg = dampening * torch.sigmoid(sharpness * x)
+    return (x > 0).to(x.dtype) + (sg - sg.detach())                     # exactly 0/1 forward, surrogate backward
+
+
+# ============================================================================ the fly-brain colony (4 neuron types)
+NEURONS = ("state", "attn", "spiking", "ff", "attnff")
+FF_LIKE = ("ff", "attnff")                      # stateless neuron types (parallel over tokens, brains as experts)
+BRAIN_PARAM_PREFIXES = ("w_raw", "theta", "a", "s", "thr_raw", "code_", "gate_", "Wm", "Wq", "Wk", "eta", "U", "w_in",
+                        "b_in", "v_out", "ret_", "Mproj", "Xproj", "cross_raw", "write", "read_gain", "Qv", "Kv")
+
+
+class FlyColony(TiedLMMixin, nn.Module):
+    """K copies of the 166,700-neuron MALE fruit-fly CNS (MaleCNS v1.0) with a choice of neuron architecture.
+
+    neuron = state    recurrent rate neuron; synapses gated per edge by GNCA (prior + modulation + content)
+             attn     recurrent attention neuron: softmax over its own presynaptic partners (connectome-masked attention)
+             spiking  leaky integrate-and-fire neuron, 0/1 spikes, surrogate gradients
+             ff       normal feed-forward neuron: no state; each token's signal makes `conn_steps` synaptic hops
+             attnff   feed-forward attention neuron: no state; at every hop each neuron attends (softmax) over its own
+                      presynaptic partners, scored by the synapse's code, the token's context and both activities
+
+    Every variant has token-level attention: causal self-attention over the tokens before the brains read them,
+    and causal self-attention over the brains' messages before the output. Predictions are read ONLY from the
+    brains' descending neurons (strict bottleneck; see the bypass test)."""
+
+    def __init__(self, g, a, vocab):
+        super().__init__()
+        self._init_head(vocab, a.d_emb)
+        nt = self.neuron = a.neuron
+        K, n, D = a.brains, g["n"], a.d_emb
+        self.K, self.n = K, n
+        self.S = 2 if nt == "spiking" else a.neuron_dim
+        self.M, self.H, self.dk, self.rb, self.rq = a.mod_dim, a.mem_heads, a.mem_dim, a.edge_rank, a.qk_rank
+        self.micro, self.floor, self.steps = a.micro_steps, a.gamma_floor, a.conn_steps
+        self.topk, self.ckpt_tokens, self.tbptt = min(a.top_k, K), a.ckpt_tokens, a.tbptt
+        self.cross_mode = "none" if (K == 1 or nt in FF_LIKE) else (a.cross_links if not (K == 2 and a.cross_links == "ring") else "all")
+        self.cfg = {k: getattr(a, k) for k in ("arch", "neuron", "brains", "d_emb", "mod_dim", "micro_steps", "gamma_floor",
+                                               "stream_blocks", "mlp_mult", "top_k", "min_syn", "wiring", "subsample_neurons",
+                                               "tau_min", "tau_max", "neuron_dim", "cross_links", "mem_heads", "mem_dim",
+                                               "edge_rank", "qk_rank", "gate_init", "conn_steps", "input_attn", "colony_attn", "tbptt")}
+        self.cfg["vocab"] = vocab
+        self._g, self.G_, self.C_ = g, None, None
+        T, S, E = g["n_types"], self.S, len(g["pre"])
+        for name, arr in (("inp", g["inp"]), ("outp", g["outp"]), ("mod", g["mod"]), ("type_id", g["type_id"])):
+            self.register_buffer(name, torch.from_numpy(np.ascontiguousarray(np.asarray(arr, np.int64))), persistent=False)
+        self.register_buffer("sign_n", torch.from_numpy(g["sign"]), persistent=False)
+        # ---- token-level attention (every variant)
+        self.in_attn = nn.ModuleList(AttnBlock(D) for _ in range(a.input_attn))
+        self.msg_attn = nn.ModuleList(AttnBlock(D) for _ in range(a.colony_attn))
+        # ---- interface between tokens and brains
+        self.read = nn.Linear(D, len(g["inp"]), bias=False)
+        nn.init.normal_(self.read.weight, std=1 / math.sqrt(D))
+        self.read_gain = nn.Parameter(torch.ones(K, D))
+        self.write = nn.Parameter(torch.randn(K, D, len(g["outp"])) * (0.02 / math.sqrt(len(g["outp"]))))
+        self.router = nn.Linear(D, K, bias=False)
+        nn.init.normal_(self.router.weight, std=0.02)
+        # ---- synapses: Dale-signed anatomy x trained multiplier in [0.1, 5] (starts at 1)
+        self.w_raw = nn.Parameter(torch.full((K, E), math.log(0.9 / 4.0)))
+        self.theta = nn.Parameter(torch.zeros(K, n))
+        if nt == "ff":
+            o = np.lexsort((g["pre"], g["post"]))                          # CSR order
+            self.register_buffer("base", torch.from_numpy(g["base"][o]), persistent=False)
+            return
+        if nt == "attnff":                                                 # EdgeGraph order (softmax kernel)
+            o = np.argsort(g["post"], kind="stable")
+            self.register_buffer("base", torch.from_numpy(np.ascontiguousarray(g["sign"][g["pre"][o]].astype(np.float32))),
+                                 persistent=False)
+            self.register_buffer("logsyn", torch.from_numpy(np.log1p(g["syn"][o]).astype(np.float32)), persistent=False)
+            for name, arr in (("e_nt", g["nt_code"][g["pre"][o]]), ("e_tpre", g["type_id"][g["pre"][o]]),
+                              ("e_tpost", g["type_id"][g["post"][o]])):
+                self.register_buffer(name, torch.from_numpy(np.ascontiguousarray(arr.astype(np.int64))), persistent=False)
+            rb = self.rb
+            self.code_nt = nn.Parameter(torch.randn(8, rb) * 0.1)
+            self.code_pre = nn.Parameter(torch.randn(T, rb) * 0.1)
+            self.code_post = nn.Parameter(torch.randn(T, rb) * 0.1)
+            self.code_syn = nn.Parameter(torch.randn(rb) * 0.1)
+            self.gate_beta = nn.Parameter(torch.randn(rb) * 0.01)          # biological prior of each synapse
+            self.gate_bias = nn.Parameter(torch.zeros(()))
+            self.Wm = nn.Parameter(torch.randn(K, rb, D) * 0.01)           # token context -> modulation of the scores
+            self.Qv = nn.Parameter(torch.randn(T) * 0.1)                  # content: query / key gain per cell type
+            self.Kv = nn.Parameter(torch.randn(T) * 0.1)
+            return
+        # ---- recurrent neuron types: GNCA edge code / gates, neuromodulation, memory, links
+        o = np.argsort(g["post"], kind="stable")                           # EdgeGraph order
+        msign = g["sign"][g["pre"][o]].astype(np.float32)
+        base = msign if nt == "attn" else g["base"][o]                     # softmax already normalises per neuron
+        self.register_buffer("base", torch.from_numpy(np.ascontiguousarray(base)), persistent=False)
+        self.register_buffer("logsyn", torch.from_numpy(np.log1p(g["syn"][o]).astype(np.float32)), persistent=False)
+        for name, arr in (("e_nt", g["nt_code"][g["pre"][o]]), ("e_tpre", g["type_id"][g["pre"][o]]),
+                          ("e_tpost", g["type_id"][g["post"][o]])):
+            self.register_buffer(name, torch.from_numpy(np.ascontiguousarray(arr.astype(np.int64))), persistent=False)
+        self.code_nt = nn.Parameter(torch.randn(8, self.rb) * 0.1)
+        self.code_pre = nn.Parameter(torch.randn(T, self.rb) * 0.1)
+        self.code_post = nn.Parameter(torch.randn(T, self.rb) * 0.1)
+        self.code_syn = nn.Parameter(torch.randn(self.rb) * 0.1)
+        self.gate_beta = nn.Parameter(torch.randn(self.rb) * 0.01)
+        g0 = a.gate_init
+        self.gate_bias = nn.Parameter(torch.tensor(math.log(g0 / (1 - g0))))
+        self.Wm = nn.Parameter(torch.randn(K, self.rb, self.M) * 0.01)
+        if self.rq > 0:
+            self.Wq = nn.Parameter(torch.randn(K, self.rq, S) / math.sqrt(S))
+            self.Wk = nn.Parameter(torch.randn(K, self.rq, S) / math.sqrt(S))
+            self.eta = nn.Parameter(torch.tensor(0.1))
+        rng = np.random.default_rng(1)
+        tau = np.exp(rng.uniform(np.log(a.tau_min), np.log(a.tau_max), (K, n)))
+        u = (np.clip(1 - 1 / tau, self.floor + 1e-4, 1 - 1e-5) - self.floor) / (1 - self.floor)
+        self.a = nn.Parameter(torch.tensor(np.log(u / (1 - u)), dtype=torch.float32))   # retention (or membrane leak)
+        if nt == "spiking":
+            self.thr_raw = nn.Parameter(torch.full((K, n), math.log(math.expm1(0.5))))  # firing threshold 0.5
+        else:
+            self.s = nn.Parameter(torch.zeros(K, n))
+            self.U = nn.Parameter(torch.randn(T, S, S) * (0.1 / math.sqrt(S)))
+            w_in = torch.zeros(T, S); w_in[:, 0] = 1.0
+            if S > 1:
+                w_in[:, 1:] = torch.randn(T, S - 1) * 0.5
+            self.w_in = nn.Parameter(w_in)
+            self.b_in = nn.Parameter(torch.zeros(T, S))
+            v_out = torch.zeros(T, S); v_out[:, 0] = 1.0
+            self.v_out = nn.Parameter(v_out)
+            self.ret_h = nn.Parameter(torch.zeros(T, S))
+            self.ret_m = nn.Parameter(torch.zeros(T, self.M))
+        self.Mproj = nn.Parameter(torch.randn(K, self.M, len(g["mod"])) / math.sqrt(max(1, len(g["mod"]))))
+        self.Xproj = nn.Parameter(torch.zeros(K, self.M, D))
+        if self.cross_mode == "all":
+            pairs = [(k, l) for k in range(K) for l in range(K) if k != l]
+            self.register_buffer("pair_k", torch.tensor([p[0] for p in pairs]), persistent=False)
+            self.register_buffer("pair_l", torch.tensor([p[1] for p in pairs]), persistent=False)
+            self.cross_raw = nn.Parameter(torch.full((len(pairs), n), math.log(math.expm1(0.05))))
+        elif self.cross_mode == "ring":
+            self.cross_raw = nn.Parameter(torch.full((K, 2, n), math.log(math.expm1(0.05))))
+        hd = self.H * self.dk
+        self.mq, self.mk, self.mv = (nn.Linear(D, hd, bias=False) for _ in range(3))
+        self.mo = nn.Linear(hd, D, bias=False)
+        nn.init.zeros_(self.mo.weight)
+        self.M0 = nn.Parameter(torch.zeros(self.H, self.dk, self.dk))
+        self.mem_decay_raw = nn.Parameter(torch.linspace(2.0, 6.0, self.H))
+        self.blocks = nn.ModuleList(SwiGLU(D, a.mlp_mult) for _ in range(a.stream_blocks))
+
+    # ------------------------------------------------------------------ graph structures (built once per device)
+    def graph(self):
+        if self.G_ is None or self.G_.pre.device != self.w_raw.device:
+            self.G_ = EdgeGraph(self._g, self.w_raw.device)
+        return self.G_
+
+    def csr(self):
+        if self.C_ is None or self.C_.row.device != self.w_raw.device:
+            self.C_ = CSRGraph(self._g, self.w_raw.device)
+        return self.C_
+
+    def consts(self):
+        C = None
+        if self.cross_mode == "all":
+            vals = self.sign_n[None] * F.softplus(self.cross_raw)
+            C = vals.new_zeros(self.K, self.K, self.n).index_put((self.pair_k, self.pair_l), vals)
+        elif self.cross_mode == "ring":
+            C = self.sign_n[None, None] * F.softplus(self.cross_raw)
+        z = (self.code_nt[self.e_nt] + self.code_pre[self.e_tpre] + self.code_post[self.e_tpost]
+             + self.logsyn[:, None] * self.code_syn)
+        z = z * torch.rsqrt(z.pow(2).mean(1, keepdim=True) + 1e-6)
+        c = dict(C=C, z=z, prior=z @ self.gate_beta + self.gate_bias,
+                 w=self.base[None] * (0.1 + 4.9 * torch.sigmoid(self.w_raw)), decay=torch.sigmoid(self.mem_decay_raw))
+        if self.neuron != "spiking":
+            t = self.type_id
+            c.update(U=self.U[t], Wi=self.w_in[t], Bi=self.b_in[t], Vo=self.v_out[t], Rh=self.ret_h[t])
+        return c
+
+    def rate(self, h, c):
+        if self.neuron == "spiking":
+            return h[:, :, 1]                                              # last spikes (0/1)
+        return torch.tanh(F.relu(torch.einsum("ns,knsb->knb", c["Vo"], h)))
+
+    # ------------------------------------------------------------------ one micro-step of the recurrent neuron types
+    def _micro(self, h, u, mx, G, c):
+        B = h.shape[-1]
+        r = self.rate(h, c)
+        m = torch.tanh(3.0 * torch.einsum("kmq,kqb->kmb", self.Mproj, r[:, self.mod]) + mx)
+        mu = torch.einsum("krm,kmb->krb", self.Wm, m)
+        if self.rq > 0:
+            q = torch.einsum("krs,knsb->knrb", self.Wq, h) * (self.eta / math.sqrt(self.rq))
+            kk = torch.einsum("krs,knsb->knrb", self.Wk, h)
+        else:
+            q = kk = h.new_zeros(0)
+        chunk = max(4096, (1 << 25) // (B * max(1, self.rq + 1)))
+        agg = SoftmaxEdgeAgg if self.neuron == "attn" else GatedEdgeAgg
+        tot = agg.apply(r, q, kk, c["w"], c["prior"], c["z"], mu, G, chunk)
+        if self.cross_mode == "all":
+            tot = tot + torch.einsum("kln,lnb->knb", c["C"], r)
+        elif self.cross_mode == "ring":
+            tot = tot + c["C"][:, 0, :, None] * r.roll(1, 0) + c["C"][:, 1, :, None] * r.roll(-1, 0)
+        if self.neuron == "spiking":                                       # leaky integrate-and-fire
+            beta = self.floor + (1 - self.floor) * torch.sigmoid(self.a)[..., None]
+            thr = F.softplus(self.thr_raw)[..., None]
+            v = beta * h[:, :, 0] + tot + u + self.theta[..., None] - h[:, :, 1].detach() * thr   # soft reset
+            v = 4.0 * torch.tanh(v / 4.0)              # bounded membrane potential (reversal potentials)
+            return torch.stack([v, spike_fn(v - thr)], 2)
+        drive = torch.tanh(tot + u + self.theta[..., None])
+        ret = (self.a[..., None] + self.s[..., None] * drive + torch.einsum("ns,knsb->knb", c["Rh"], h)
+               + torch.einsum("tm,kmb->ktb", self.ret_m, m)[:, self.type_id])
+        gam = self.floor + (1 - self.floor) * torch.sigmoid(ret)
+        zst = torch.tanh(torch.einsum("nij,knjb->knib", c["U"], h) + c["Wi"][None, :, :, None] * drive[:, :, None, :]
+                         + c["Bi"][None, :, :, None])
+        return gam[:, :, None] * h + torch.sqrt((1 - gam * gam).clamp_min(1e-12))[:, :, None] * zst
+
+    def _phi(self, x):
+        x = F.elu(x) + 1
+        return x / x.sum(-1, keepdim=True)
+
+    def _route(self, base):
+        p = torch.softmax(self.router(base), -1)
+        top = p.topk(self.topk, -1)
+        return p, torch.zeros_like(p).scatter(1, top.indices, top.values / top.values.sum(-1, keepdim=True))
+
+    def _chunk(self, h, Mem, x, reset, G, c):
+        T, B, D = x.shape
+        K, H, dk = self.K, self.H, self.dk
+        outs, probs, sel = [], [], []
+        for t in range(T):
+            keep = 1 - reset[t]
+            h = h * keep
+            Mem = Mem * keep + self.M0[..., None] * (1 - keep)
+            e = x[t]
+            q = self._phi(self.mq(e).view(B, H, dk))
+            base = e + self.mo(torch.einsum("hijb,bhi->bhj", Mem, q).reshape(B, H * dk))
+            for blk in self.blocks:
+                base = blk(base)
+            p, gate = self._route(base)
+            mx = torch.einsum("kmd,bd->kmb", self.Xproj, base)
+            s_, msg = base, None
+            for _ in range(self.micro):
+                u_in = self.read(self.read_gain[:, None, :] * s_[None]) * gate.t()[:, :, None]
+                u = torch.zeros(K, self.n, B, device=x.device, dtype=x.dtype)
+                u[:, self.inp, :] = u_in.transpose(1, 2)
+                h = self._micro(h, u, mx, G, c)
+                msg = torch.einsum("kdn,knb->bd", self.write, self.rate(h, c)[:, self.outp])
+                s_ = base + msg
+            k_ = self._phi(self.mk(msg).view(B, H, dk))
+            Mem = c["decay"][:, None, None, None] * Mem + torch.einsum("bhi,bhj->hijb", k_, self.mv(msg).view(B, H, dk))
+            outs.append(msg); probs.append(p); sel.append((gate > 0).float())
+        return h, Mem, torch.stack(outs), torch.stack(probs), torch.stack(sel)
+
+    # ------------------------------------------------------------------ feed-forward neuron type (no state)
+    def _ff_brain(self, k, X, gk, S, z=None, prior=None):
+        """Brain k on its routed tokens: write into sensory neurons, `steps` synaptic hops, read descending.
+        ff:     input_i = sum_j w_ij a_j                             (fixed wiring, learned strengths)
+        attnff: input_i = sum_j alpha_ij sign_j m_ij a_j, alpha = softmax over i's presynaptic partners of
+                beta.z_ij + z_ij . W_m x_token + eta (Q_type(i) a_i)(K_type(j) a_j)"""
+        M = X.shape[0]
+        inj = X.new_zeros(self.n, M).index_copy(0, self.inp, (self.read(self.read_gain[k] * X) * gk[:, None]).t())
+        v = self.base * (0.1 + 4.9 * torch.sigmoid(self.w_raw[k]))
+        act = torch.tanh(F.relu(inj))
+        if self.neuron == "attnff":
+            mu = (self.Wm[k] @ X.t())[None]                               # [1, rb, M] token-dependent modulation
+            qn, kn = self.Qv[self.type_id], self.Kv[self.type_id]
+            chunk = max(4096, (1 << 25) // (2 * M))
+        for _ in range(self.steps):
+            if self.neuron == "attnff":
+                q, kk = (act * qn[:, None])[None, :, None], (act * kn[:, None])[None, :, None]
+                syn = SoftmaxEdgeAgg.apply(act[None], q, kk, v[None], prior, z, mu, S, chunk)[0]
+            else:
+                syn = EdgeSpMM.apply(v, act, S)
+            act = torch.tanh(F.relu(syn + self.theta[k][:, None] + inj))
+        return (self.write[k] @ act[self.outp]).t()
+
+    def _edge_code(self):
+        z = (self.code_nt[self.e_nt] + self.code_pre[self.e_tpre] + self.code_post[self.e_tpost]
+             + self.logsyn[:, None] * self.code_syn)
+        z = z * torch.rsqrt(z.pow(2).mean(1, keepdim=True) + 1e-6)
+        return z, z @ self.gate_beta + self.gate_bias
+
+    def _ff(self, ctx):
+        from torch.utils.checkpoint import checkpoint
+        B, T, D = ctx.shape
+        X = ctx.reshape(B * T, D)
+        p, gate = self._route(X)
+        msg = X.new_zeros(B * T, D)
+        if self.neuron == "attnff":
+            S, (z, prior) = self.graph(), self._edge_code()
+        else:
+            S, z, prior = self.csr(), None, None
+        for k in range(self.K):                                          # mixture of experts: only routed tokens
+            idx = (gate[:, k] > 0).nonzero().squeeze(1)
+            if idx.numel() == 0:
+                continue
+            args = (k, X[idx], gate[idx, k], S, z, prior)
+            out = checkpoint(self._ff_brain, *args, use_reentrant=False) if torch.is_grad_enabled() else self._ff_brain(*args)
+            msg = msg.index_add(0, idx, out)
+        return msg.view(B, T, D), p.view(B, T, -1), (gate > 0).float().view(B, T, -1)
+
+    # ------------------------------------------------------------------ full forward
+    def run(self, ids, reset, state=None):
+        """ids, reset: [B, T] -> features [T, B, D] read only from the brains, new state, load-balance loss."""
+        from torch.utils.checkpoint import checkpoint
+        B, T = ids.shape
+        st = state or {}
+        ids_all = torch.cat([st["ids"], ids], 1) if st else ids
+        rs_all = torch.cat([st["reset"], reset], 1) if st else reset
+        pos, mask = segment_info(rs_all)
+        ctx = self.emb(ids_all)
+        for blk in self.in_attn:                                         # attention over tokens (input side)
+            ctx = blk(ctx, pos, mask)
+        ctx = ctx[:, -T:]
+        new = {"ids": ids_all, "reset": rs_all}
+        if self.neuron in FF_LIKE:
+            msgs, P, Sel = self._ff(ctx)
+            P, Sel = P.transpose(0, 1), Sel.transpose(0, 1)
+        else:
+            G, c = self.graph(), self.consts()
+            x, rs = ctx.transpose(0, 1), reset.t().to(ctx.dtype)
+            h = st["h"] if st else torch.zeros(self.K, self.n, self.S, B, device=ids.device)
+            Mem = st["Mem"] if st else torch.zeros(self.H, self.dk, self.dk, B, device=ids.device)
+            feats, probs, sels = [], [], []
+            for s0 in range(0, T, self.ckpt_tokens):
+                sl = slice(s0, s0 + self.ckpt_tokens)
+                if self.tbptt and s0 > 0 and s0 % self.tbptt == 0:   # truncated BPTT through the neuron state
+                    h = h.detach()                                   # (attention + memory still span the sequence)
+                fn = lambda h, Mem, xx, rr: self._chunk(h, Mem, xx, rr, G, c)
+                args = (h, Mem, x[sl], rs[sl])
+                out = checkpoint(fn, *args, use_reentrant=False) if torch.is_grad_enabled() else fn(*args)
+                h, Mem = out[0], out[1]
+                feats.append(out[2]); probs.append(out[3]); sels.append(out[4])
+            msgs, P, Sel = torch.cat(feats).transpose(0, 1), torch.cat(probs), torch.cat(sels)
+            new.update(h=h, Mem=Mem)
+        lb = self.K * (Sel.mean((0, 1)) / self.topk * P.mean((0, 1))).sum()
+        y = torch.cat([st["msgs"], msgs], 1) if st else msgs
+        new["msgs"] = y
+        for blk in self.msg_attn:                                        # attention over the brains' messages
+            y = blk(y, pos, mask)
+        return y[:, -T:].transpose(0, 1), new, lb
+
+
+# ============================================================================ fly-brain mixture of experts (based on ff)
+class BrainExpertLayer(nn.Module):
+    """One MoE layer whose E experts are complete male fly brains with feed-forward (ff) neurons.
+    A router sends each token to its top-k expert brains; inside an expert the token's vector is written into
+    the sensory neurons, makes `steps` synaptic hops through the real wiring (Dale's law, learned strength per
+    connection) and is read from the descending neurons. Only routed tokens are computed (sparse MoE)."""
+
+    def __init__(self, g, E, D, steps, top_k):
+        super().__init__()
+        self.E, self.n, self.steps, self.topk = E, g["n"], steps, min(top_k, E)
+        self.w_raw = nn.Parameter(torch.full((E, len(g["pre"])), math.log(0.9 / 4.0)))
+        self.theta = nn.Parameter(torch.zeros(E, g["n"]))
+        self.read = nn.Linear(D, len(g["inp"]), bias=False)
+        nn.init.normal_(self.read.weight, std=1 / math.sqrt(D))
+        self.read_gain = nn.Parameter(torch.ones(E, D))
+        self.write = nn.Parameter(torch.randn(E, D, len(g["outp"])) * (0.02 / math.sqrt(len(g["outp"]))))
+        self.router = nn.Linear(D, E, bias=False)
+        nn.init.normal_(self.router.weight, std=0.02)
+
+    def _expert(self, k, X, gk, base, inp, outp, S):
+        inj = X.new_zeros(self.n, X.shape[0]).index_copy(0, inp, (self.read(self.read_gain[k] * X) * gk[:, None]).t())
+        v = base * (0.1 + 4.9 * torch.sigmoid(self.w_raw[k]))
+        act = torch.tanh(F.relu(inj))
+        for _ in range(self.steps):
+            act = torch.tanh(F.relu(EdgeSpMM.apply(v, act, S) + self.theta[k][:, None] + inj))
+        return (self.write[k] @ act[outp]).t()
+
+    def forward(self, X, base, inp, outp, S):
+        """X [M, D] -> expert-brain messages [M, D], router probabilities, routing mask."""
+        from torch.utils.checkpoint import checkpoint
+        p = torch.softmax(self.router(X), -1)
+        top = p.topk(self.topk, -1)
+        gate = torch.zeros_like(p).scatter(1, top.indices, top.values / top.values.sum(-1, keepdim=True))
+        msg = X.new_zeros(X.shape)
+        for k in range(self.E):
+            idx = (gate[:, k] > 0).nonzero().squeeze(1)
+            if idx.numel() == 0:
+                continue
+            args = (k, X[idx], gate[idx, k], base, inp, outp, S)
+            out = checkpoint(self._expert, *args, use_reentrant=False) if torch.is_grad_enabled() else self._expert(*args)
+            msg = msg.index_add(0, idx, out)
+        return msg, p, (gate > 0).float()
+
+
+class FlyMoE(TiedLMMixin, nn.Module):
+    """Mixture of experts built from male fly brains (ff neurons), stacked like a transformer:
+
+        x = token embedding
+        for each layer:  x <- x + Attn(LN x)                       causal self-attention over tokens
+                         m  = MoE of fly brains(LN x)               top-2 expert brains per token
+                         x <- x + m                                 (all layers but the last)
+        output = Attn over the last layer's brain messages -> next-token logits
+
+    Predictions are read ONLY from the last layer's expert-brain messages (strict bottleneck)."""
+
+    def __init__(self, g, a, vocab):
+        super().__init__()
+        self._init_head(vocab, a.d_emb)
+        D, L = a.d_emb, a.layers
+        self.L, self.E = L, a.brains
+        self.cfg = {k: getattr(a, k) for k in ("arch", "layers", "brains", "d_emb", "top_k", "conn_steps", "min_syn",
+                                               "wiring", "subsample_neurons", "colony_attn")}
+        self.cfg["vocab"] = vocab
+        self._g, self.C_ = g, None
+        o = np.lexsort((g["pre"], g["post"]))                               # CSR order
+        self.register_buffer("base", torch.from_numpy(g["base"][o]), persistent=False)
+        self.register_buffer("inp", torch.from_numpy(np.asarray(g["inp"], np.int64)), persistent=False)
+        self.register_buffer("outp", torch.from_numpy(np.asarray(g["outp"], np.int64)), persistent=False)
+        self.ln_a = nn.ModuleList(nn.LayerNorm(D) for _ in range(L))
+        self.attn = nn.ModuleList(Attention(D) for _ in range(L))
+        self.ln_m = nn.ModuleList(nn.LayerNorm(D) for _ in range(L))
+        self.moe = nn.ModuleList(BrainExpertLayer(g, a.brains, D, a.conn_steps, a.top_k) for _ in range(L))
+        self.msg_attn = nn.ModuleList(AttnBlock(D) for _ in range(a.colony_attn))
+
+    def csr(self):
+        if self.C_ is None or self.C_.row.device != self.base.device:
+            self.C_ = CSRGraph(self._g, self.base.device)
+        return self.C_
+
+    def run(self, ids, reset, state=None):
+        from torch.utils.checkpoint import checkpoint
+        n_new = ids.shape[1]
+        if state is not None:
+            ids, reset = torch.cat([state[0], ids], 1), torch.cat([state[1], reset], 1)
+        B, T = ids.shape
+        pos, mask = segment_info(reset)
+        S, x = self.csr(), self.emb(ids)
+        lb, msg = x.new_zeros(()), None
+        for i in range(self.L):
+            a_ = self.attn[i]
+            x = x + (checkpoint(a_, self.ln_a[i](x), pos, mask, use_reentrant=False) if torch.is_grad_enabled()
+                     else a_(self.ln_a[i](x), pos, mask))
+            m, P, Sel = self.moe[i](self.ln_m[i](x).reshape(B * T, -1), self.base, self.inp, self.outp, S)
+            lb = lb + self.moe[i].E * (Sel.mean(0) / self.moe[i].topk * P.mean(0)).sum() / self.L
+            msg = m.view(B, T, -1)
+            if i < self.L - 1:
+                x = x + msg
+        y = msg
+        for blk in self.msg_attn:                                        # output reads only brain messages
+            y = blk(y, pos, mask)
+        return y.transpose(0, 1)[-n_new:], [ids, reset], lb
+
+
+# ============================================================================ non-fly control baselines
+class SeqLM(TiedLMMixin, nn.Module):
+    """Control baseline: a standard decoder-only transformer (causal attention + SwiGLU)."""
+
+    def __init__(self, g, a, vocab):
+        super().__init__()
+        self._init_head(vocab, a.d_emb)
+        self.L = a.layers
+        self.cfg = {"arch": "transformer", "layers": a.layers, "d_emb": a.d_emb, "mlp_mult": a.mlp_mult, "vocab": vocab}
+        self.blocks = nn.ModuleList(AttnBlock(self.D, a.mlp_mult) for _ in range(self.L))
+
+    def run(self, ids, reset, state=None):
+        from torch.utils.checkpoint import checkpoint
+        n_new = ids.shape[1]
+        if state is not None:
+            ids, reset = torch.cat([state[0], ids], 1), torch.cat([state[1], reset], 1)
+        pos, mask = segment_info(reset)
+        x = self.emb(ids)
+        for blk in self.blocks:
+            x = checkpoint(blk, x, pos, mask, use_reentrant=False) if torch.is_grad_enabled() else blk(x, pos, mask)
+        return x.transpose(0, 1)[-n_new:], [ids, reset], x.new_zeros(())
+
+
+class GRULM(TiedLMMixin, nn.Module):
+    """Recurrent baseline with attention: a GRU reads the tokens (state reset at each document), then
+    causal self-attention + SwiGLU blocks look back over the GRU's outputs."""
+
+    def __init__(self, g, a, vocab):
+        super().__init__()
+        self._init_head(vocab, a.d_emb)
+        self.cfg = {"arch": "gru", "d_emb": a.d_emb, "gru_hidden": a.gru_hidden, "layers": a.layers,
+                    "mlp_mult": a.mlp_mult, "vocab": vocab}
+        self.cell = nn.GRUCell(self.D, a.gru_hidden)
+        self.proj = nn.Linear(a.gru_hidden, self.D)
+        self.blocks = nn.ModuleList(AttnBlock(self.D, a.mlp_mult) for _ in range(a.layers))
+
+    def run(self, ids, reset, state=None):
+        B, T = ids.shape
+        x = self.emb(ids)
+        h = state[0] if state is not None else x.new_zeros(B, self.cell.hidden_size)
+        rs = reset.to(x.dtype)
+        outs = []
+        for t in range(T):
+            h = self.cell(x[:, t], h * (1 - rs[:, t:t + 1]))
+            outs.append(self.proj(h))
+        y, rr = torch.stack(outs, 1), reset
+        if state is not None:                                            # attention sees the whole history
+            y, rr = torch.cat([state[1], y], 1), torch.cat([state[2], reset], 1)
+        hist = (y, rr)
+        pos, mask = segment_info(rr)
+        for blk in self.blocks:
+            y = blk(y, pos, mask)
+        return y[:, -T:].transpose(0, 1), [h, hist[0], hist[1]], x.new_zeros(())
+
+
+ARCHS = {"colony": "FlyColony", "moe": "FlyMoE", "transformer": "SeqLM", "gru": "GRULM"}
+
+
+# ============================================================================ data
+EOS = None
+
+
+class ShardedJsonlZst:
+    """Streams `text` from an Ai2 *.jsonl.zst dataset (dolma3 / dolmino / longmino) without downloading it.
+    The first file of the first few source directories is held out for evaluation."""
+
+    def __init__(self, repo, work, seed, n_streams=6, eval_dirs=4, exclude=""):
+        from huggingface_hub import HfApi
+        self.repo, self.rng = repo, random.Random(seed)
+        cache = os.path.join(work, "manifest_" + repo.replace("/", "__") + ".json")
+        if os.path.exists(cache):
+            self.dirs = json.load(open(cache))
+        else:
+            self.dirs = sorted(f.path for f in HfApi().list_repo_tree(repo, repo_type="dataset", path_in_repo="data")
+                               if not f.path.endswith((".md", ".json")))
+            if RANK == 0:
+                json.dump(self.dirs, open(cache, "w"))
+        if exclude:                                    # e.g. drop adult content and code-heavy folders
+            self.dirs = [d for d in self.dirs if not re.search(exclude, d.split("/")[-1])]
+        self.files = {}
+        self.eval_dirs = self.dirs[:eval_dirs]
+        self.n_streams = n_streams
+        self.streams = []
+
+    def _files(self, d):
+        if d not in self.files:
+            from huggingface_hub import HfApi
+            self.files[d] = sorted(f.path for f in HfApi().list_repo_tree(self.repo, repo_type="dataset", path_in_repo=d)
+                                   if f.path.endswith(".zst"))
+        return self.files[d]
+
+    def _open(self, path):
+        import zstandard as zstd
+        from huggingface_hub import HfFileSystem
+        f = HfFileSystem().open(f"datasets/{self.repo}/{path}", "rb", block_size=8 << 20)
+        return io.TextIOWrapper(zstd.ZstdDecompressor().stream_reader(f), encoding="utf-8")
+
+    def _new_stream(self):
+        for _ in range(20):
+            d = self.rng.choice(self.dirs)
+            fs = self._files(d)
+            if d in self.eval_dirs:
+                fs = fs[1:]
+            if fs:
+                return self._open(self.rng.choice(fs))
+        raise RuntimeError(f"no shards found in {self.repo}")
+
+    def __iter__(self):
+        while True:
+            while len(self.streams) < self.n_streams:
+                self.streams.append(self._new_stream())
+            i = self.rng.randrange(len(self.streams))
+            try:
+                line = next(self.streams[i])
+                text = json.loads(line).get("text", "")
+                if text:
+                    yield text
+            except StopIteration:
+                self.streams.pop(i)
+            except Exception as e:                                       # network hiccup: drop this stream
+                log(f"[{self.repo}] stream error, reopening: {str(e)[:80]}")
+                self.streams.pop(i)
+
+    def eval_docs(self, n):
+        out, per = [], max(1, n // max(1, len(self.eval_dirs)))
+        for d in self.eval_dirs:
+            fs = self._files(d)
+            if not fs:
+                continue
+            got = 0
+            for line in self._open(fs[0]):
+                t = json.loads(line).get("text", "")
+                if t:
+                    out.append(t); got += 1
+                if got >= per:
+                    break
+        return out[:n]
+
+
+class ParquetText:
+    """Parquet text corpus (FineWeb-Edu, Sangraha): random files and row groups + a shuffle buffer.
+    The first file is held out for evaluation; files are split across GPUs."""
+
+    def __init__(self, repo, path, work, seed, buffer=2000):
+        from huggingface_hub import HfApi
+        cache = os.path.join(work, "manifest_" + (repo + "_" + path).replace("/", "__") + ".json")
+        if os.path.exists(cache):
+            files = json.load(open(cache))
+        else:
+            files = sorted(f.path for f in HfApi().list_repo_tree(repo, repo_type="dataset", path_in_repo=path,
+                                                                  recursive=True) if f.path.endswith(".parquet"))
+            if RANK == 0:
+                json.dump(files, open(cache, "w"))
+        self.repo, self.eval_file = repo, files[0]
+        self.files = files[1:] or files
+        if WORLD > 1 and len(self.files) >= WORLD:
+            self.files = self.files[RANK::WORLD]
+        self.rng, self.buffer = random.Random(seed), buffer
+
+    def _pf(self, f):
+        import pyarrow.parquet as pq
+        from huggingface_hub import HfFileSystem
+        # buffered, non-prebuffered reads: pages are streamed, so a 1 GB row group (Sangraha) never sits in RAM
+        return pq.ParquetFile(HfFileSystem().open(f"datasets/{self.repo}/{f}", "rb", block_size=8 << 20),
+                              buffer_size=4 << 20, pre_buffer=False)
+
+    def __iter__(self):
+        buf = []
+        while True:
+            f = self.rng.choice(self.files)
+            try:
+                pf = self._pf(f)
+                groups = list(range(pf.num_row_groups))
+                self.rng.shuffle(groups)
+                for gi in groups[:8]:                                    # a few row groups, then another file
+                    n = pf.metadata.row_group(gi).num_rows
+                    big = n > 20000                                      # huge row group: random 8k-doc slice
+                    skip = self.rng.randrange(max(1, n // 1000 - 8)) if big else 0
+                    for bi, rb in enumerate(pf.iter_batches(batch_size=1000, row_groups=[gi], columns=["text"])):
+                        if bi < skip:
+                            continue
+                        if big and bi >= skip + 8:
+                            break
+                        for t in rb.column(0).to_pylist():
+                            if t:
+                                buf.append(t)
+                            if len(buf) >= self.buffer:
+                                yield buf.pop(self.rng.randrange(len(buf)))
+            except Exception as e:
+                log(f"[{self.repo}] {f}: {str(e)[:80]}")
+
+    def eval_docs(self, n):
+        rb = next(self._pf(self.eval_file).iter_batches(batch_size=max(n, 64), row_groups=[0], columns=["text"]))
+        return [x for x in rb.column(0).to_pylist() if x][:n]
+
+
+class PubMedCentral:
+    """common-pile/pubmed: openly licensed PubMed Central Open Access articles (per-article license
+    metadata). 17 large .jsonl.gz files are streamed; each time a file is opened a random number of
+    articles is skipped, so restarts do not replay the same articles. File 0 is held out for eval."""
+    REPO = "common-pile/pubmed"
+
+    def __init__(self, seed, n_streams=3, skip_max=5000):
+        from huggingface_hub import HfApi
+        files = sorted(f.path for f in HfApi().list_repo_tree(self.REPO, repo_type="dataset", path_in_repo="data")
+                       if f.path.endswith(".jsonl.gz"))
+        self.eval_file, self.files = files[0], files[1:]
+        if WORLD > 1 and len(self.files) >= WORLD:
+            self.files = self.files[RANK::WORLD]
+        self.rng, self.n_streams, self.skip_max, self.streams = random.Random(seed), n_streams, skip_max, []
+
+    def _open(self, f):
+        from huggingface_hub import HfFileSystem
+        return gzip.open(HfFileSystem().open(f"datasets/{self.REPO}/{f}", "rb", block_size=8 << 20), "rt", encoding="utf-8")
+
+    def _new_stream(self):
+        h = self._open(self.rng.choice(self.files))
+        for _ in range(self.rng.randrange(self.skip_max)):
+            if not h.readline():
+                break
+        return h
+
+    def __iter__(self):
+        while True:
+            while len(self.streams) < self.n_streams:
+                self.streams.append(self._new_stream())
+            i = self.rng.randrange(len(self.streams))
+            try:
+                line = self.streams[i].readline()
+                if not line:
+                    self.streams.pop(i); continue
+                t = json.loads(line).get("text", "")
+                if t:
+                    yield t
+            except Exception as e:
+                log(f"[pmc] stream error, reopening: {str(e)[:80]}")
+                self.streams.pop(i)
+
+    def eval_docs(self, n):
+        out = []
+        with self._open(self.eval_file) as h:
+            for line in h:
+                t = json.loads(line).get("text", "")
+                if t:
+                    out.append(t)
+                if len(out) >= n:
+                    break
+        return out
+
+
+MIMIC_NOTICE = """
+The pretraining mix includes 'mimic' (rntc/mimic-icd-visit: MIMIC-IV discharge notes + ICD-10 codes).
+MIMIC-IV-Note is licensed by PhysioNet only to credentialed researchers under a Data Use Agreement that
+forbids redistribution; this public Hugging Face copy carries no license. Training on it can put your
+lab's PhysioNet access at risk, and a model trained on it normally cannot be released publicly.
+  * To proceed knowingly (e.g. your team holds PhysioNet credentials for MIMIC-IV-Note), add --mimic-dua-ack
+    (better: point --mimic-repo at a copy obtained through PhysioNet, same columns).
+  * To train without it, remove 'mimic=...' from --mix.
+"""
+
+
+class MimicICD:
+    """Clinical note + its ICD-10 codes as one pretraining document (medical coding). Train files only;
+    the validation file is held out for perplexity."""
+
+    def __init__(self, repo, seed, buffer=500):
+        from huggingface_hub import HfApi
+        files = sorted(f.path for f in HfApi().list_repo_tree(repo, repo_type="dataset", path_in_repo="data")
+                       if f.path.endswith(".parquet"))
+        self.repo = repo
+        self.files = [f for f in files if "/train-" in f]
+        self.eval_file = next(f for f in files if "/validation-" in f)
+        if WORLD > 1 and len(self.files) >= WORLD:
+            self.files = self.files[RANK::WORLD]
+        self.rng, self.buffer = random.Random(seed), buffer
+
+    @staticmethod
+    def doc(row):
+        codes = row.get("icd_descriptions") or row.get("icd_code") or []
+        if isinstance(codes, str):
+            codes = [codes]
+        return (row.get("cleaned_text") or "").strip() + "\n\nICD-10 codes:\n" + "\n".join(codes)
+
+    def _pf(self, f):
+        import pyarrow.parquet as pq
+        from huggingface_hub import HfFileSystem
+        return pq.ParquetFile(HfFileSystem().open(f"datasets/{self.repo}/{f}", "rb", block_size=8 << 20),
+                              buffer_size=4 << 20, pre_buffer=False)
+
+    def __iter__(self):
+        buf, cols = [], ["cleaned_text", "icd_descriptions"]
+        while True:
+            f = self.rng.choice(self.files)
+            try:
+                pf = self._pf(f)
+                groups = list(range(pf.num_row_groups))
+                self.rng.shuffle(groups)
+                for gi in groups[:4]:
+                    for row in pf.read_row_group(gi, columns=cols).to_pylist():
+                        if row.get("cleaned_text"):
+                            buf.append(self.doc(row))
+                        if len(buf) >= self.buffer:
+                            yield buf.pop(self.rng.randrange(len(buf)))
+            except Exception as e:
+                log(f"[mimic] {f}: {str(e)[:80]}")
+
+    def eval_docs(self, n):
+        rows = self._pf(self.eval_file).read_row_group(0, columns=["cleaned_text", "icd_descriptions"]).to_pylist()
+        return [self.doc(r) for r in rows if r.get("cleaned_text")][:n]
+
+
+def make_source(name, a, seed):
+    if name == "mimic":
+        return MimicICD(a.mimic_repo, seed)
+    if name == "fineweb":
+        return ParquetText("HuggingFaceFW/fineweb-edu", "sample/10BT", a.work, seed)
+    if name == "sangraha":
+        return ParquetText("ai4bharat/sangraha", "verified/hin", a.work, seed)
+    if name == "pmc":
+        return PubMedCentral(seed)
+    if name == "dolma":
+        return ShardedJsonlZst("allenai/dolma3_mix-6T", a.work, seed, exclude=a.dolma_exclude)
+    if name == "dolmino":
+        return ShardedJsonlZst("allenai/dolma3_dolmino_mix-100B-1125", a.work, seed)
+    if name == "longmino":
+        return ShardedJsonlZst("allenai/dolma3_longmino_mix-100B-1125", a.work, seed)
+    raise ValueError(f"unknown source {name}")
+
+
+def parse_mix(text):
+    mix = {k.strip(): float(v) for k, v in (x.split("=") for x in text.split(",") if x.strip())}
+    tot = sum(mix.values())
+    return {k: v / tot for k, v in mix.items()}
+
+
+# pretraining mix comes from --mix (FlyMind plan section 5.2, four corpora); later stages are fixed here
+MIXES = {"midtrain": {"dolmino": 0.80, "fineweb": 0.10, "sangraha": 0.10},
+         "longctx": {"longmino": 0.90, "sangraha": 0.10}}
+
+
+def text_stream(mix, a, seed):
+    srcs = {k: iter(make_source(k, a, seed + i)) for i, k in enumerate(mix)}
+    names, w = list(mix), np.array(list(mix.values()), np.float64)
+    rng = np.random.default_rng(seed)
+    while True:
+        k = names[rng.choice(len(names), p=w / w.sum())]
+        yield next(srcs[k])
+
+
+def pack_lm(texts, tok, B, L, doc_batch=64):
+    """Continuous next-token batches: ids/targets [B, L], reset [B, L] marks each document's first token."""
+    eos = tok.convert_tokens_to_ids("<|endoftext|>")
+    buf, rst = [], []
+    while True:
+        docs = [next(texts) for _ in range(doc_batch)]
+        for ids in tok(docs, add_special_tokens=False)["input_ids"]:
+            buf += ids + [eos]
+            rst += [1] + [0] * len(ids)
+        while len(buf) >= B * (L + 1):
+            x = torch.tensor(buf[:B * (L + 1)]).view(B, L + 1)
+            r = torch.tensor(rst[:B * (L + 1)]).view(B, L + 1)
+            buf, rst = buf[B * (L + 1):], rst[B * (L + 1):]
+            r[:, 0] = 1                                                  # every sequence starts from a fresh brain
+            yield x[:, :-1], x[:, 1:], r[:, :-1], torch.ones(B, L)
+
+
+def chat_tokens(tok, messages, max_len):
+    """Qwen chat format; loss only on assistant turns (content + <|im_end|>)."""
+    ids, mask = [], []
+    for m in messages:
+        role, content = m.get("role", "user"), m.get("content") or ""
+        head = tok.encode(f"<|im_start|>{role}\n", add_special_tokens=False)
+        body = tok.encode(content, add_special_tokens=False) + tok.encode("<|im_end|>\n", add_special_tokens=False)
+        ids += head + body
+        mask += [0] * len(head) + ([1] * len(body) if role == "assistant" else [0] * len(body))
+    return ids[:max_len + 1], mask[:max_len + 1]
+
+
+def parquet_rows(repo, seed, buffer):
+    """Endless shuffled rows of a Hugging Face parquet dataset, streamed one row group (~2 MB) at a time.
+    (datasets' streaming .shuffle() needs >2 GB RAM before the first row.) Files are split across GPUs."""
+    import pyarrow.parquet as pq
+    from huggingface_hub import HfFileSystem
+    fs = HfFileSystem()
+    files = sorted(f for f in fs.find(f"datasets/{repo}") if f.endswith(".parquet"))
+    if WORLD > 1 and len(files) >= WORLD:
+        files = files[RANK::WORLD]
+    rng, buf = random.Random(seed), []
+    while True:
+        rng.shuffle(files)
+        for f in files:
+            try:
+                pf = pq.ParquetFile(fs.open(f, "rb", block_size=4 << 20))
+                groups = list(range(pf.num_row_groups))
+                rng.shuffle(groups)
+                for gi in groups:
+                    for row in pf.read_row_group(gi).to_pylist():
+                        buf.append(row)
+                        if len(buf) >= buffer:
+                            yield buf.pop(rng.randrange(len(buf)))
+            except Exception as e:
+                log(f"[{repo}] {f.split('/')[-1]}: {str(e)[:80]}")
+
+
+def pack_sft(tok, B, L, seed, buffer=5000):
+    buf, msk, rst = [], [], []
+    rows = parquet_rows("allenai/Dolci-Instruct-SFT", seed, buffer)
+    while True:
+        for ex in rows:
+            ids, m = chat_tokens(tok, ex["messages"], L)
+            if sum(m) == 0:
+                continue
+            buf += ids; msk += m; rst += [1] + [0] * (len(ids) - 1)
+            while len(buf) >= B * (L + 1):
+                n = B * (L + 1)
+                x = torch.tensor(buf[:n]).view(B, L + 1)
+                mm = torch.tensor(msk[:n]).view(B, L + 1)
+                r = torch.tensor(rst[:n]).view(B, L + 1)
+                buf, msk, rst = buf[n:], msk[n:], rst[n:]
+                r[:, 0] = 1
+                yield x[:, :-1], x[:, 1:], r[:, :-1], mm[:, 1:].float()
+
+
+def prefetch(gen, size=4):
+    q = queue.Queue(size)
+
+    def work():
+        try:
+            for item in gen:
+                q.put(item)
+        except Exception as e:
+            q.put(e)
+    threading.Thread(target=work, daemon=True).start()
+    while True:
+        item = q.get()
+        if isinstance(item, Exception):
+            raise item
+        yield item
+
+
+# ============================================================================ training
+def build(a, dev):
+    tok = load_tokenizer()
+    g = load_graph(a) if a.arch in ("colony", "moe") else None
+    model = globals()[ARCHS[a.arch]](g, a, len(tok))
+    if a.emb_init == "qwen" and not a.init_from:
+        init_embedding_from_qwen(model.emb, a)
+    return tok, g, model.to(dev)
+
+
+def init_embedding_from_qwen(emb, a):
+    """Optional head start: Qwen's input embeddings, PCA to d_emb dims and whitened."""
+    V, d = emb.num_embeddings, emb.embedding_dim
+    path = os.path.join(a.work, f"qwen_emb_pca{d}.npy")
+    if not os.path.exists(path) and RANK == 0:
+        from huggingface_hub import hf_hub_download
+        from safetensors import safe_open
+        try:
+            idx = json.load(open(hf_hub_download(TOKENIZER, "model.safetensors.index.json")))
+            shard = idx["weight_map"]["model.embed_tokens.weight"]
+        except Exception:
+            shard = "model.safetensors"
+        with safe_open(hf_hub_download(TOKENIZER, shard), framework="pt") as f:
+            E = f.get_tensor("model.embed_tokens.weight")[:V].float().to(device())
+        E = E - E.mean(0, keepdim=True)
+        _, _, Vt = torch.pca_lowrank(E, q=d, center=False, niter=6)
+        Z = E @ Vt[:, :d]
+        np.save(path, (Z / Z.std(0, keepdim=True)).cpu().numpy().astype(np.float32))
+    if WORLD > 1:
+        torch.distributed.barrier()
+    with torch.no_grad():
+        emb.weight.copy_(torch.from_numpy(np.load(path)))
+    log("word embeddings initialised from Qwen (PCA, whitened)")
+
+
+def stage_dir(a, stage):
+    d = os.path.join(a.out, stage)
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def save(path, model, opt, step, a, extra=None):
+    if RANK != 0:
+        return
+    m = model.module if hasattr(model, "module") else model
+    obj = {"model": m.state_dict(), "cfg": m.cfg, "step": step, "args": vars(a)}
+    if opt is not None:
+        obj["opt"] = opt.state_dict()
+    if extra:
+        obj.update(extra)
+    torch.save(obj, path + ".tmp")
+    os.replace(path + ".tmp", path)
+
+
+def load_weights(model, path):
+    ck = torch.load(path, map_location="cpu", weights_only=False)
+    (model.module if hasattr(model, "module") else model).load_state_dict(ck["model"])
+    return ck
+
+
+STAGE_DEFAULTS = {  # tokens, lr, seq_len, batch per GPU
+    "pretrain": dict(tokens="pretrain_tokens", lr=1e-3, L="seq_len", B="batch"),
+    "midtrain": dict(tokens="midtrain_tokens", lr=3e-4, L="seq_len", B="batch"),
+    "longctx": dict(tokens="long_tokens", lr=1e-4, L="long_seq_len", B="long_batch"),
+    "sft": dict(tokens="sft_tokens", lr=1e-4, L="sft_seq_len", B="batch"),
+}
+PREV = {"pretrain": None, "midtrain": "pretrain", "longctx": "midtrain", "sft": "longctx"}
+
+
+def previous_final(a, stage):
+    p = PREV[stage]
+    while p:
+        f = os.path.join(a.out, p, "final.pt")
+        if os.path.exists(f):
+            return f
+        p = PREV[p]
+    return None
+
+
+def setup_dist():
+    if WORLD > 1 and not torch.distributed.is_initialized():
+        torch.distributed.init_process_group("nccl" if torch.cuda.is_available() else "gloo", timeout=timedelta(hours=24))
+        if torch.cuda.is_available():
+            torch.cuda.set_device(LOCAL)
+
+
+def cmd_train(a, stage):
+    setup_dist()
+    dev = device()
+    sd = stage_dir(a, stage)
+    final = os.path.join(sd, "final.pt")
+    if os.path.exists(final):
+        log(f"{stage}: final.pt exists, skipping"); return
+    if stage == "pretrain" and "mimic" in parse_mix(a.mix) and not a.mimic_dua_ack:
+        raise SystemExit(MIMIC_NOTICE)
+    torch.manual_seed(a.seed)                                            # identical initial weights on every GPU
+    a.init_from = a.init_from or previous_final(a, stage)
+    tok, g, model = build(a, dev)
+    if a.init_from:
+        load_weights(model, a.init_from)
+        log(f"{stage}: initialised from {a.init_from}")
+    spec = STAGE_DEFAULTS[stage]
+    total_tokens = getattr(a, spec["tokens"])
+    if total_tokens <= 0:
+        log(f"{stage}: 0 tokens requested, skipping"); return
+    L, B = getattr(a, spec["L"]), getattr(a, spec["B"])
+    lr = a.lr or spec["lr"]
+    steps = max(1, int(total_tokens // (B * L * WORLD * a.accum)))
+    decay, no_decay = [], []
+    for nme, p in model.named_parameters():
+        (decay if p.dim() >= 2 and not nme.startswith(("emb", "cross_raw", "Mproj", "Xproj", "Wm", "code_", "ret_")) else no_decay).append(p)
+    opt = torch.optim.AdamW([{"params": decay, "weight_decay": 0.1}, {"params": no_decay, "weight_decay": 0.0}],
+                            lr=lr, betas=(0.9, 0.95), eps=1e-8)
+    warm = max(1, int(a.warmup * steps)) if stage == "pretrain" else max(1, int(0.01 * steps))
+    final_frac = 0.1 if stage == "pretrain" else 0.0                     # mid/post-training anneal to zero (OLMo)
+    sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: min(1, (s + 1) / warm) * (
+        final_frac + (1 - final_frac) * 0.5 * (1 + math.cos(math.pi * min(1.0, s / steps)))))
+    step0 = 0
+    latest = os.path.join(sd, "latest.pt")
+    if os.path.exists(latest):
+        ck = load_weights(model, latest)
+        opt.load_state_dict(ck["opt"]); step0 = ck["step"]
+        for _ in range(step0):
+            sched.step()
+        log(f"{stage}: resumed at step {step0}")
+    n_all = sum(p.numel() for p in model.parameters())
+    log(f"{stage}: {n_all:,} parameters, {steps:,} steps x {B} x {L} tokens x {WORLD} GPUs x accum {a.accum} "
+        f"= {steps * B * L * WORLD * a.accum / 1e9:.2f}B tokens, lr {lr}")
+    if WORLD > 1:                                                        # belt and braces: start from rank 0's weights
+        for p in model.parameters():
+            torch.distributed.broadcast(p.data, 0)
+    seed = a.seed * 1000 + RANK + step0
+    if stage == "sft":
+        batches = prefetch(pack_sft(tok, B, L, seed, a.shuffle_buffer))
+    else:
+        mix = parse_mix(a.mix) if stage == "pretrain" else MIXES[stage]
+        log(f"{stage} data mix: " + ", ".join(f"{k} {v:.1%}" for k, v in mix.items()))
+        batches = prefetch(pack_lm(text_stream(mix, a, seed), tok, B, L))
+    t0, tok_seen = time.time(), 0
+    tps = B * L * WORLD * a.accum                                        # processed tokens per optimizer step
+    milestones = sorted(float(x) for x in a.milestones.split(",") if x.strip()) if stage == "pretrain" else []
+    if stage == "pretrain" and step0 == 0 and a.probe == "inline":
+        probe_at(model, tok, a, dev, 0)                                  # random init: the "distil from scratch" baseline
+    model.train()
+    for step in range(step0, steps):
+        for micro_i in range(a.accum):
+            x, y, r, m = (t.to(dev) for t in next(batches))
+            feats, _, lb = model.run(x, r)
+            nll = model.token_nll(feats.transpose(0, 1), y, m)
+            n_tok = m.sum().clamp_min(1)
+            loss = (nll / n_tok + a.lb_coef * lb) / a.accum
+            loss.backward()
+            tok_seen += int(n_tok)
+        if WORLD > 1:                                                    # manual all-reduce (model.run is a custom entry)
+            for p in model.parameters():
+                if p.grad is not None:
+                    torch.distributed.all_reduce(p.grad); p.grad /= WORLD
+        gn = torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        opt.step(); sched.step(); opt.zero_grad(set_to_none=True)
+        done = (step + 1) * tps
+        for mt in milestones:                                            # 100M / 1B / 3B processed-token checkpoints
+            mpath = os.path.join(sd, f"milestone_{tok_tag(mt)}.pt")
+            if not os.path.exists(mpath) and (done >= mt or (step == steps - 1 and mt <= total_tokens)):
+                save(mpath, model, None, step + 1, a, {"tokens": done})
+                log(f"{stage}: milestone {tok_tag(mt)} tokens -> {mpath}")
+                if a.probe == "inline":
+                    probe_at(model, tok, a, dev, mt)
+                model.train()
+        if (step + 1) % a.log_every == 0 or step == step0:
+            el = time.time() - t0
+            lv = (nll / n_tok).item()
+            log(f"{stage} step {step + 1}/{steps} loss {lv:.4f} ppl {math.exp(min(20, lv)):.1f} "
+                f"lb {lb.item():.3f} gnorm {float(gn):.2f} lr {sched.get_last_lr()[0]:.2e} "
+                f"{tok_seen * WORLD / max(el, 1e-9):,.0f} tok/s  ETA {(steps - step - 1) * el / max(1, step + 1 - step0) / 3600:.1f} h")
+        if (step + 1) % a.save_every == 0:
+            save(latest, model, opt, step + 1, a)                        # weights + optimizer: for resuming
+        if a.snapshot_every and (step + 1) % a.snapshot_every == 0:
+            save(os.path.join(sd, f"step_{step + 1:09d}.pt"), model, None, step + 1, a)   # permanent milestone
+            snaps = sorted(f for f in os.listdir(sd) if f.startswith("step_"))
+            for f in snaps[:-a.keep_snapshots] if a.keep_snapshots and RANK == 0 else []:
+                os.remove(os.path.join(sd, f))
+        if a.eval_every and (step + 1) % a.eval_every == 0 and RANK == 0:
+            evaluate_ppl(model, tok, a, dev, quick=True)
+            model.train()
+    save(final, model, None, steps, a)
+    if RANK == 0:                                                        # for cross-architecture comparison
+        el = time.time() - t0
+        json.dump({"stage": stage, "arch": a.arch, "neuron": getattr(a, "neuron", None) if a.arch == "colony" else None,
+                   "brains": a.brains if a.arch in ("colony", "moe") else 0, "layers": a.layers if a.arch == "moe" else 0,
+                   "preset": a.preset, "params": n_all, "steps": steps - step0,
+                   "tokens": (steps - step0) * tps, "seconds": el, "tokens_per_s": (steps - step0) * tps / max(el, 1e-9),
+                   "gpus": WORLD, "peak_gpu_gb": (torch.cuda.max_memory_allocated() / 1e9) if torch.cuda.is_available() else 0},
+                  open(os.path.join(sd, "train_stats.json"), "w"), indent=2)
+    if os.path.exists(latest) and RANK == 0:
+        os.remove(latest)
+    log(f"{stage}: done -> {final}")
+
+
+# ============================================================================ fixed Hindi-QA teachability probe
+# FlyMind plan section 6: at every checkpoint, clone it and run the SAME small fixed Hindi-QA training probe,
+# never re-tuned. Train: chaii Hindi (746 native Hindi Wikipedia QA pairs). Test: 300 fixed XQuAD-hi questions.
+# The token-0 probe (untrained model) is the "distil from random init" baseline; later probes measure how much
+# pretraining makes the model more teachable.
+PUNCT = set(string.punctuation) | set("।॥‘’“”–—")
+
+
+def tok_tag(n):
+    n = float(n)
+    return "0" if n == 0 else (f"{n / 1e9:g}B" if n >= 1e9 else f"{n / 1e6:g}M")
+
+
+def norm_answer(s):
+    s = unicodedata.normalize("NFC", s).lower()
+    return " ".join("".join(ch for ch in s if ch not in PUNCT).split())
+
+
+def answer_f1(pred, gold):
+    p, g = norm_answer(pred).split(), norm_answer(gold).split()
+    if not p or not g:
+        return float(p == g)
+    common = sum((collections.Counter(p) & collections.Counter(g)).values())
+    if common == 0:
+        return 0.0
+    pr, rc = common / len(p), common / len(g)
+    return 2 * pr * rc / (pr + rc)
+
+
+def probe_prompt(tok, q, ctx, budget):
+    head = f"<|im_start|>user\nप्रश्न: {q}\n\nसंदर्भ:\n"
+    tail = "<|im_end|>\n<|im_start|>assistant\n"
+    h, c, t = (tok.encode(x, add_special_tokens=False) for x in (head, ctx, tail))
+    c = c[:max(0, budget - len(h) - len(t))]
+    return h + c + t, tok.decode(c)
+
+
+def probe_data(tok, a):
+    """Fixed probe data, built once and cached (identical for every checkpoint)."""
+    path = os.path.join(a.work, f"probe_data_n{a.probe_eval}_p{a.probe_max_prompt}.json")
+    if os.path.exists(path):
+        return json.load(open(path))
+    from huggingface_hub import HfFileSystem, hf_hub_download
+    import pyarrow.parquet as pq
+    end = tok.encode("<|im_end|>", add_special_tokens=False)
+    rng = random.Random(0)
+    raw = open(hf_hub_download("nirantk/chaii-hindi-and-tamil-question-answering", "train.json",
+                               repo_type="dataset"), encoding="utf-8").read().strip()
+    rows = json.loads(raw) if raw.startswith("[") else [json.loads(x) for x in raw.splitlines() if x.strip()]
+    train = []
+    for r in sorted((r for r in rows if r.get("language") == "hindi"), key=lambda r: r["id"]):
+        st = int(r["answer_start"])
+        lo = max(0, st - rng.randint(50, 500))                           # window around the answer, random offset
+        ids, ctx = probe_prompt(tok, r["question"], r["context"][lo:lo + 900], a.probe_max_prompt)
+        if r["answer_text"] in ctx:
+            train.append({"prompt": ids, "answer": tok.encode(r["answer_text"], add_special_tokens=False) + end})
+    t = pq.read_table(HfFileSystem().open("datasets/google/xquad/xquad.hi/validation-00000-of-00001.parquet", "rb"))
+    xs = sorted(t.to_pylist(), key=lambda r: r["id"])
+    rng.shuffle(xs)
+    test = []
+    for r in xs[:a.probe_eval]:
+        ans = r["answers"] if isinstance(r["answers"], dict) else eval(r["answers"])
+        ids, _ = probe_prompt(tok, r["question"], r["context"], a.probe_max_prompt)
+        test.append({"prompt": ids, "golds": list(ans["text"]),
+                     "answer": tok.encode(ans["text"][0], add_special_tokens=False) + end})
+    d = {"train": train, "test": test}
+    json.dump(d, open(path, "w"))
+    log(f"probe data: {len(train)} chaii-hi training pairs, {len(test)} XQuAD-hi test questions (fixed)")
+    return d
+
+
+def answer_nll(model, exs, dev):
+    """Teacher-forced answer-token NLL sum and count for a batch of {prompt, answer}."""
+    seqs = [e["prompt"] + e["answer"] for e in exs]
+    Lm = max(len(q) for q in seqs) - 1
+    x = torch.zeros(len(seqs), Lm, dtype=torch.long); y = torch.zeros_like(x); m = torch.zeros(len(seqs), Lm)
+    for b, (q, e) in enumerate(zip(seqs, exs)):
+        n = len(q) - 1
+        x[b, :n] = torch.tensor(q[:-1]); y[b, :n] = torch.tensor(q[1:])
+        m[b, len(e["prompt"]) - 1:n] = 1                                 # only answer tokens count
+    r = torch.zeros_like(x); r[:, 0] = 1
+    feats, _, _ = model.run(x.to(dev), r.to(dev))
+    return model.token_nll(feats.transpose(0, 1), y.to(dev), m.to(dev)), m.sum()
+
+
+@torch.no_grad()
+def greedy_answers(model, tok, prompts, dev, max_new=24):
+    """Batched greedy decoding; left padding + a state reset at each prompt's first token."""
+    stops = {tok.convert_tokens_to_ids("<|im_end|>"), tok.convert_tokens_to_ids("<|endoftext|>")}
+    Lp = max(len(p) for p in prompts)
+    x = torch.zeros(len(prompts), Lp, dtype=torch.long); r = torch.zeros_like(x)
+    for b, p in enumerate(prompts):
+        x[b, Lp - len(p):] = torch.tensor(p); r[b, 0] = 1; r[b, Lp - len(p)] = 1
+    feats, st, _ = model.run(x.to(dev), r.to(dev))
+    f, outs, done = feats[-1], [[] for _ in prompts], [False] * len(prompts)
+    for _ in range(max_new):
+        nxt = model.logits(f).argmax(-1)
+        for b, t in enumerate(nxt.tolist()):
+            if not done[b]:
+                if t in stops:
+                    done[b] = True
+                else:
+                    outs[b].append(t)
+        if all(done):
+            break
+        feats, st, _ = model.run(nxt[:, None], torch.zeros(len(prompts), 1, dtype=torch.long, device=dev), st)
+        f = feats[-1]
+    return [tok.decode(o) for o in outs]
+
+
+def run_probe(model, tok, a, dev, tokens):
+    """Train the given model in place with the fixed probe recipe, then score it on the fixed test set."""
+    d = probe_data(tok, a)
+    train, test = d["train"], d["test"]
+    rng = random.Random(a.probe_seed)
+    order = list(range(len(train)))
+    rng.shuffle(order)
+    opt = torch.optim.AdamW(model.parameters(), lr=a.probe_lr, betas=(0.9, 0.95), weight_decay=0.0)
+    model.train()
+    t0 = time.time()
+    for step in range(a.probe_steps):
+        for g_ in opt.param_groups:
+            g_["lr"] = a.probe_lr * min(1.0, (step + 1) / 10)
+        batch = [train[order[(step * a.probe_batch + j) % len(order)]] for j in range(a.probe_batch)]
+        nll, n = answer_nll(model, batch, dev)
+        (nll / n.clamp_min(1)).backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        opt.step(); opt.zero_grad(set_to_none=True)
+    del opt
+    model.eval()
+    tot, cnt, em, f1, samples = 0.0, 0.0, 0.0, 0.0, []
+    with torch.no_grad():
+        for i in range(0, len(test), a.probe_batch * 2):
+            chunk = test[i:i + a.probe_batch * 2]
+            nll, n = answer_nll(model, chunk, dev)
+            tot += float(nll); cnt += float(n)
+            for e, pred in zip(chunk, greedy_answers(model, tok, [e["prompt"] for e in chunk], dev)):
+                em += max(float(norm_answer(pred) == norm_answer(g)) for g in e["golds"])
+                f1 += max(answer_f1(pred, g) for g in e["golds"])
+                if len(samples) < 8:
+                    samples.append({"pred": pred, "gold": e["golds"][0]})
+    n_t = len(test)
+    return {"tag": tok_tag(tokens), "tokens": tokens, "em": 100 * em / n_t, "f1": 100 * f1 / n_t,
+            "answer_nll": tot / max(cnt, 1), "answer_ppl": math.exp(min(30, tot / max(cnt, 1))),
+            "probe_steps": a.probe_steps, "probe_batch": a.probe_batch, "probe_lr": a.probe_lr,
+            "n_test": n_t, "minutes": (time.time() - t0) / 60, "samples": samples}
+
+
+def write_probe_curve(a):
+    pdir = os.path.join(a.out, "probe")
+    rows = sorted((json.load(open(os.path.join(pdir, f))) for f in os.listdir(pdir) if f.startswith("probe_")),
+                  key=lambda r: r["tokens"])
+    lines = ["Fixed Hindi-QA teachability probe (train: chaii-hi, test: 300 XQuAD-hi; identical recipe at every checkpoint)",
+             "", "| Pretraining tokens | EM % | F1 % | answer NLL | answer PPL |", "|---|---|---|---|---|"]
+    lines += [f"| {r['tag']}{' (random init)' if r['tokens'] == 0 else ''} | {r['em']:.1f} | {r['f1']:.1f} | "
+              f"{r['answer_nll']:.3f} | {r['answer_ppl']:.1f} |" for r in rows]
+    open(os.path.join(pdir, "curve.md"), "w").write("\n".join(lines) + "\n")
+    json.dump(rows, open(os.path.join(pdir, "curve.json"), "w"), indent=2, ensure_ascii=False)
+    log("\n" + "\n".join(lines))
+
+
+def probe_at(model, tok, a, dev, tokens):
+    """Probe a COPY of the current weights: the model is restored afterwards, so pretraining is unaffected."""
+    pdir = os.path.join(a.out, "probe")
+    os.makedirs(pdir, exist_ok=True)
+    path = os.path.join(pdir, f"probe_{tok_tag(tokens)}.json")
+    if RANK == 0 and not os.path.exists(path):
+        log(f"probe at {tok_tag(tokens)} tokens: {a.probe_steps} steps x {a.probe_batch}, lr {a.probe_lr}")
+        backup = {k: v.detach().to("cpu", copy=True) for k, v in model.state_dict().items()}
+        res = run_probe(model, tok, a, dev, tokens)
+        model.load_state_dict(backup)
+        del backup
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+        json.dump(res, open(path, "w"), indent=2, ensure_ascii=False)
+        log(f"probe {res['tag']}: EM {res['em']:.1f}  F1 {res['f1']:.1f}  answer-NLL {res['answer_nll']:.3f} "
+            f"({res['minutes']:.0f} min)")
+        write_probe_curve(a)
+    if WORLD > 1:
+        torch.distributed.barrier()
+
+
+def cmd_probe(a):
+    """Probe random init + every saved pretraining milestone that has no probe result yet."""
+    dev = device()
+    torch.manual_seed(a.seed)                                            # same random init as pretraining
+    tok, g, model = build(a, dev)
+    probe_at(model, tok, a, dev, 0)
+    sd = os.path.join(a.out, "pretrain")
+    files = sorted((f for f in os.listdir(sd) if f.startswith("milestone_")) if os.path.isdir(sd) else [],
+                   key=lambda f: torch.load(os.path.join(sd, f), map_location="cpu", weights_only=False).get("tokens", 0))
+    for f in files:
+        ck = load_weights(model, os.path.join(sd, f))
+        probe_at(model, tok, a, dev, ck.get("tokens", 0))
+
+
+# ============================================================================ evaluation and generation
+@torch.no_grad()
+def evaluate_ppl(model, tok, a, dev, quick=False):
+    """Held-out perplexity per source (files never used for training)."""
+    model.eval()
+    cache = os.path.join(a.work, "eval_docs.json")
+    if os.path.exists(cache):
+        docs = json.load(open(cache))
+    else:
+        docs = {}
+        for k in ("fineweb", "dolma", "pmc", "sangraha") + (("mimic",) if "mimic" in parse_mix(a.mix) and a.mimic_dua_ack else ()):
+            try:
+                docs[k] = make_source(k, a, 0).eval_docs(a.eval_docs)
+            except Exception as e:
+                log(f"eval source {k} unavailable: {e}")
+        json.dump(docs, open(cache, "w"))
+    eos = tok.convert_tokens_to_ids("<|endoftext|>")
+    res = {}
+    for k, ds in docs.items():
+        ds = ds[: max(4, len(ds) // 4)] if quick else ds
+        nll, n = 0.0, 0
+        for i in range(0, len(ds), a.batch):
+            enc = [ids[: a.seq_len] + [eos] for ids in tok(ds[i:i + a.batch], add_special_tokens=False)["input_ids"]]
+            Lm = max(len(e) for e in enc) - 1
+            x = torch.zeros(len(enc), Lm, dtype=torch.long); y = torch.zeros_like(x); m = torch.zeros(len(enc), Lm)
+            for b, e in enumerate(enc):
+                x[b, :len(e) - 1] = torch.tensor(e[:-1]); y[b, :len(e) - 1] = torch.tensor(e[1:]); m[b, :len(e) - 1] = 1
+            r = torch.zeros_like(x); r[:, 0] = 1
+            feats, _, _ = model.run(x.to(dev), r.to(dev))
+            nll += float(model.token_nll(feats.transpose(0, 1), y.to(dev), m.to(dev))); n += int(m.sum())
+        res[k] = math.exp(nll / max(n, 1))
+    log("held-out perplexity: " + "  ".join(f"{k} {v:.2f}" for k, v in res.items()))
+    return res
+
+
+@torch.no_grad()
+def generate(model, tok, prompt, dev, max_new=100, temperature=0.8, top_p=0.95, chat=False):
+    model.eval()
+    if chat:
+        prompt = f"<|im_start|>user\n{prompt}<|im_end|>\n<|im_start|>assistant\n"
+    ids = tok.encode(prompt, add_special_tokens=False)
+    x = torch.tensor([ids], device=dev)
+    r = torch.zeros_like(x); r[0, 0] = 1
+    feats, state, _ = model.run(x, r)
+    out, f = [], feats[-1]
+    stops = {tok.convert_tokens_to_ids("<|endoftext|>"), tok.convert_tokens_to_ids("<|im_end|>")}
+    for _ in range(max_new):
+        logits = model.logits(f)[0] / max(temperature, 1e-5)
+        p = torch.softmax(logits, -1)
+        sp, si = p.sort(descending=True)
+        keep = sp.cumsum(0) - sp < top_p
+        nxt = int(si[keep][torch.multinomial(sp[keep] / sp[keep].sum(), 1)])
+        if nxt in stops:
+            break
+        out.append(nxt)
+        feats, state, _ = model.run(torch.tensor([[nxt]], device=dev), torch.zeros(1, 1, dtype=torch.long, device=dev), state)
+        f = feats[-1]
+    return tok.decode(out)
+
+
+def latest_model(a):
+    for st in ("sft", "longctx", "midtrain", "pretrain"):
+        p = os.path.join(a.out, st, "final.pt")
+        if os.path.exists(p):
+            return st, p
+    for st in ("pretrain", "midtrain", "longctx", "sft"):
+        p = os.path.join(a.out, st, "latest.pt")
+        if os.path.exists(p):
+            return st + " (in progress)", p
+    return None, None
+
+
+def cmd_eval(a):
+    dev = device()
+    st, path = latest_model(a)
+    tok, g, model = build(a, dev)
+    if path:
+        load_weights(model, path)
+    log(f"evaluating {st or 'untrained model'}: {path}")
+    res = evaluate_ppl(model, tok, a, dev)
+    samples = {}
+    for p in ["The history of India", "भारत की राजधानी", "Symptoms of iron-deficiency anaemia include",
+              "प्रकाश संश्लेषण को सरल शब्दों में समझाइए।"]:
+        samples[p] = generate(model, tok, p, dev, max_new=60, chat=st == "sft")
+        log(f"--- {p!r}\n{samples[p]}")
+    json.dump({"stage": st, "checkpoint": path, "perplexity": res, "samples": samples},
+              open(os.path.join(a.out, "eval.json"), "w"), indent=2, ensure_ascii=False)
+    log(f"wrote {os.path.join(a.out, 'eval.json')}")
+
+
+def cmd_generate(a):
+    dev = device()
+    st, path = latest_model(a)
+    tok, g, model = build(a, dev)
+    if path:
+        load_weights(model, path)
+    print(generate(model, tok, a.prompt, dev, max_new=a.max_new, chat=st == "sft"))
+
+
+def cmd_params(a):
+    """Exact parameter count of any preset, built on the meta device (no memory is allocated)."""
+    tok = load_tokenizer()
+    g = load_graph(a) if a.arch in ("colony", "moe") else None
+    with torch.device("meta"):
+        m = globals()[ARCHS[a.arch]](g, a, len(tok))
+    groups = collections.OrderedDict()
+    for nme, p in m.named_parameters():
+        parts = nme.split(".")
+        key = parts[0] + ("[*]" if len(parts) > 1 and parts[1].isdigit() else "")
+        groups[key] = groups.get(key, 0) + p.numel()
+    desc = (f"{a.brains} male brain(s) x 166,700 neurons, neuron = {a.neuron}, cross-links = {getattr(m, 'cross_mode', '-')}"
+            if a.arch == "colony" else
+            f"fly-brain MoE: {a.layers} layers x {a.brains} expert male brain(s) (ff neurons), top-{min(a.top_k, a.brains)}"
+            if a.arch == "moe" else f"control baseline: {a.arch}")
+    print(f"\npreset {a.preset}: {desc}")
+    for k, v in groups.items():
+        print(f"  {k:40s} {v:>16,}")
+    tot = sum(groups.values())
+    if a.arch == "moe":
+        core = sum(p.numel() for nme, p in m.named_parameters() if nme.split(".")[-1] in ("w_raw", "theta", "write", "read_gain"))
+        print(f"  {'= BRAIN CORE (expert brains: synapses, neurons, read/write)':40s} {core:>16,}")
+    if a.arch == "colony":
+        core = sum(v for k, v in groups.items() if k.startswith(BRAIN_PARAM_PREFIXES))
+        print(f"  {'= BRAIN CORE (synapses, neurons, links, read/write)':40s} {core:>16,}")
+    print(f"  {'= TOTAL':40s} {tot:>16,}")
+    print(f"  {'= without word embeddings / output bias':40s} {tot - m.emb.weight.numel() - m.out_bias.numel():>16,}")
+
+
+# ============================================================================ cli
+def colony_preset(neuron, K, scale):
+    """One preset per (neuron type, number of brains, run length)."""
+    short = scale == "s"
+    p = dict(arch="colony", neuron=neuron, brains=K, min_syn=5, input_attn=1, colony_attn=1, mod_dim=64, edge_rank=8,
+             gate_init=0.9, cross_links={1: "none", 10: "all", 50: "ring"}[K], conn_steps=3,
+             micro_steps=4 if neuron == "spiking" else 2, tbptt=16 if neuron == "spiking" else 0,
+             qk_rank=0 if neuron in ("spiking", "ff", "attnff") or (not short and K == 50) else 4)
+    if short:      # one H100; budget shrinks with brain count so every run fits the month (see FlyMind_Plan.docx)
+        tokens, ms = {1: (5.0e7, "1e6,1e7,5e7"), 10: (1.0e7, "1e6,1e7"), 50: (1.0e6, "1e6")}[K]   # 1M = common point
+        p.update(d_emb=512, neuron_dim=4, mem_heads=8, mem_dim=64, stream_blocks=0, seq_len=512,
+                 batch=4 if (neuron in FF_LIKE or K == 50) else 8, pretrain_tokens=tokens, milestones=ms,
+                 midtrain_tokens=0, sft_tokens=0)
+    elif scale == "l":   # multi-GPU full pipeline
+        p.update(d_emb=1024, neuron_dim=8, mem_heads=16, mem_dim=128, stream_blocks=1, mlp_mult=4.0,
+                 batch=4 if (neuron in FF_LIKE or K == 50) else 8, pretrain_tokens=3.0e9, milestones="1e8,1e9,3e9",
+                 midtrain_tokens=1.0e8, sft_tokens=1.0e8)
+    else:                # "xl": the original large colonies (50 brains ~1.5B parameters), multi-GPU
+        p.update(d_emb=2048, neuron_dim=8, mem_heads=16, mem_dim=128, stream_blocks=5 if K == 50 else 1, mlp_mult=4.0,
+                 cross_links="all", qk_rank=4 if neuron in ("state", "attn") else 0,
+                 batch=4 if K == 50 else 8, pretrain_tokens=3.0e9, milestones="1e8,1e9,3e9",
+                 midtrain_tokens=1.0e8, sft_tokens=1.0e8)
+    return p
+
+
+PRESETS = {f"{sc}-{nt}-{K}": colony_preset(nt, K, sc) for sc in ("s", "l") for nt in NEURONS for K in (1, 10, 50)}
+PRESETS.update({f"xl-{nt}-{K}": colony_preset(nt, K, "xl") for nt in NEURONS for K in (10, 50)})
+
+
+def moe_preset(E, scale):
+    """Fly-brain MoE: compute per token depends on layers x top-2, not on the number of experts."""
+    p = dict(arch="moe", brains=E, top_k=2, conn_steps=3, colony_attn=1, min_syn=5)
+    if scale == "s":     # one H100; MoE is cheap enough for 50M tokens at every expert count
+        p.update(layers=2, d_emb=512, batch=4, seq_len=512, pretrain_tokens=5.0e7, milestones="1e6,1e7,5e7",
+                 midtrain_tokens=0, sft_tokens=0)
+    else:
+        p.update(layers=4, d_emb=1024 if scale == "l" else 2048, batch=4, pretrain_tokens=3.0e9,
+                 milestones="1e8,1e9,3e9", midtrain_tokens=1.0e8, sft_tokens=1.0e8)
+    return p
+
+
+PRESETS.update({f"{sc}-moe-{E}": moe_preset(E, sc) for sc in ("s", "l") for E in (1, 10, 50)})
+PRESETS.update({f"xl-moe-{E}": moe_preset(E, "xl") for E in (10, 50)})
+PRESETS.update({   # non-fly control baselines (FlyMind plan requires Transformer and GRU controls)
+    "s-transformer": dict(arch="transformer", layers=16, d_emb=512, mlp_mult=4.0, batch=8, pretrain_tokens=5.0e7,
+                          milestones="1e7,5e7", midtrain_tokens=0, sft_tokens=0),
+    "s-gru": dict(arch="gru", gru_hidden=4096, layers=1, d_emb=512, mlp_mult=4.0, batch=8, pretrain_tokens=5.0e7,
+                  milestones="1e7,5e7", midtrain_tokens=0, sft_tokens=0),
+    "l-transformer": dict(arch="transformer", layers=16, d_emb=1024, mlp_mult=4.0, batch=8, pretrain_tokens=3.0e9,
+                          milestones="1e8,1e9,3e9", midtrain_tokens=1.0e8, sft_tokens=1.0e8),
+    "l-gru": dict(arch="gru", gru_hidden=8192, layers=2, d_emb=1024, mlp_mult=4.0, batch=8, pretrain_tokens=3.0e9,
+                  milestones="1e8,1e9,3e9", midtrain_tokens=1.0e8, sft_tokens=1.0e8),
+    "custom": {},
+})
+for old, new in (("1b", "xl-state-50"), ("colony50", "xl-state-50"), ("l-colony50", "xl-state-50"),
+                 ("10b1", "xl-state-10"), ("colony10", "xl-state-10"), ("l-colony10", "xl-state-10")):
+    PRESETS[old] = PRESETS[new]                       # names used by the earlier flycolony.py / flycolony_10b.py
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("cmd", choices=["params", "pretrain", "midtrain", "longctx", "sft", "probe", "eval", "generate", "all"])
+    g = ap.add_argument_group("paths")
+    g.add_argument("--data-dir", default="data/male_cns")
+    g.add_argument("--work", default="runs/flymind", help="manifests, eval docs, embedding cache")
+    g.add_argument("--out", default="output_flymind", help="checkpoints per stage + eval.json")
+    g.add_argument("--init-from", default="")
+    g = ap.add_argument_group("architecture")
+    g.add_argument("--arch", choices=list(ARCHS), default="colony",
+                   help="colony = fly-brain model (choose --neuron); moe = mixture of fly-brain experts (ff neurons); "
+                        "transformer / gru = non-fly control baselines")
+    g.add_argument("--neuron", choices=list(NEURONS), default="state",
+                   help="neuron architecture inside the male fly brain: state | attn | spiking | ff | attnff")
+    g.add_argument("--input-attn", type=int, default=1, help="self-attention blocks over tokens before the brains")
+    g.add_argument("--tbptt", type=int, default=0,
+                   help="cut gradients through neuron states every N tokens (spiking presets: 16; 0 = full BPTT)")
+    g.add_argument("--layers", type=int, default=4, help="moe: MoE layers; transformer / gru: blocks")
+    g.add_argument("--conn-steps", type=int, default=3, help="ff neuron: synaptic hops per token")
+    g.add_argument("--gru-hidden", type=int, default=4096)
+    g.add_argument("--colony-attn", type=int, default=1, help="self-attention blocks over the brains' messages")
+    g = ap.add_argument_group("colony")
+    g.add_argument("--preset", choices=list(PRESETS), default="s-state-1",
+                   help="sets the size flags below unless you pass them explicitly")
+    g.add_argument("--stream-blocks", type=int, default=0, help="dense SwiGLU blocks in the residual stream")
+    g.add_argument("--mlp-mult", type=float, default=4.0)
+    g.add_argument("--brains", type=int, default=30)
+    g.add_argument("--neuron-dim", type=int, default=4, help="internal state size per neuron (1 = v1 scalar neurons)")
+    g.add_argument("--cross-links", choices=["all", "ring", "none"], default="all",
+                   help="all = each neuron linked to its counterpart in every other brain (K(K-1)N params); "
+                        "ring = only the 2 neighbouring brains")
+    g.add_argument("--edge-rank", type=int, default=8, help="GNCA edge-code rank r_b (paper 3.1)")
+    g.add_argument("--qk-rank", type=int, default=4, help="GNCA content-relevance rank r (0 = no q.k term)")
+    g.add_argument("--gate-init", type=float, default=0.9, help="initial edge gate value g0 (paper 4.3)")
+    g.add_argument("--mem-heads", type=int, default=8)
+    g.add_argument("--mem-dim", type=int, default=64)
+    g.add_argument("--top-k", type=int, default=2, help="brains each token is routed into")
+    g.add_argument("--min-syn", type=int, default=5)
+    g.add_argument("--wiring", choices=["real", "shuffled"], default="real")
+    g.add_argument("--d-emb", type=int, default=512)
+    g.add_argument("--mod-dim", type=int, default=64)
+    g.add_argument("--micro-steps", type=int, default=2)
+    g.add_argument("--gamma-floor", type=float, default=0.9)
+    g.add_argument("--tau-min", type=float, default=20.0)
+    g.add_argument("--tau-max", type=float, default=2000.0)
+    g.add_argument("--ckpt-tokens", type=int, default=2)
+    g.add_argument("--subsample-neurons", type=int, default=0, help="smoke tests only")
+    g.add_argument("--emb-init", choices=["qwen", "random"], default="random",
+                   help="random = pure from-scratch pretraining; qwen = PCA of Qwen's embeddings")
+    g = ap.add_argument_group("training")
+    g.add_argument("--pretrain-tokens", type=float, default=7.2e9, help="~20 tokens/param (Chinchilla) for 358M")
+    g.add_argument("--midtrain-tokens", type=float, default=3.0e8)
+    g.add_argument("--long-tokens", type=float, default=0.0, help="0 = skip the long-context stage")
+    g.add_argument("--sft-tokens", type=float, default=1.0e8)
+    g.add_argument("--seq-len", type=int, default=512)
+    g.add_argument("--long-seq-len", type=int, default=2048)
+    g.add_argument("--sft-seq-len", type=int, default=1024)
+    g.add_argument("--batch", type=int, default=4, help="sequences per GPU")
+    g.add_argument("--long-batch", type=int, default=1)
+    g.add_argument("--accum", type=int, default=1)
+    g.add_argument("--lr", type=float, default=0.0, help="0 = stage default")
+    g.add_argument("--warmup", type=float, default=0.01)
+    g.add_argument("--lb-coef", type=float, default=0.01, help="router load-balancing loss weight")
+    g.add_argument("--mix", default="fineweb=0.225,dolma=0.10,pmc=0.30,sangraha=0.225,mimic=0.15",
+                   help="pretraining mix; mimic = clinical notes + ICD-10 codes (needs --mimic-dua-ack)")
+    g.add_argument("--mimic-repo", default="rntc/mimic-icd-visit")
+    g.add_argument("--mimic-dua-ack", action="store_true",
+                   help="confirm you may use MIMIC-IV-Note data under the PhysioNet Data Use Agreement")
+    g.add_argument("--dolma-exclude", default="adult_content|stack_edu",
+                   help="regex of Dolma 3 mix folders to skip (adult content, code-heavy)")
+    g.add_argument("--milestones", default="1e8,1e9,3e9", help="processed-token checkpoints during pretraining")
+    g = ap.add_argument_group("teachability probe")
+    g.add_argument("--probe", choices=["inline", "off"], default="inline",
+                   help="inline = probe at token 0 and at every milestone during pretraining")
+    g.add_argument("--probe-steps", type=int, default=150)
+    g.add_argument("--probe-batch", type=int, default=4)
+    g.add_argument("--probe-lr", type=float, default=3e-4)
+    g.add_argument("--probe-eval", type=int, default=300)
+    g.add_argument("--probe-max-prompt", type=int, default=448)
+    g.add_argument("--probe-seed", type=int, default=0)
+    g.add_argument("--shuffle-buffer", type=int, default=5000, help="SFT streaming shuffle buffer (examples)")
+    g.add_argument("--log-every", type=int, default=10)
+    g.add_argument("--save-every", type=int, default=200, help="latest.pt (weights + optimizer) for resuming")
+    g.add_argument("--snapshot-every", type=int, default=2000, help="permanent step_*.pt milestones (0 = off)")
+    g.add_argument("--keep-snapshots", type=int, default=0, help="keep only the newest N milestones (0 = keep all)")
+    g.add_argument("--eval-every", type=int, default=2000)
+    g.add_argument("--eval-docs", type=int, default=64)
+    g.add_argument("--seed", type=int, default=1234)
+    g.add_argument("--prompt", default="The fruit fly brain")
+    g.add_argument("--max-new", type=int, default=100)
+    a = ap.parse_args()
+    given = {x.split("=")[0].lstrip("-").replace("-", "_") for x in sys.argv[1:] if x.startswith("--")}
+    for k, v in PRESETS[a.preset].items():
+        if k not in given:
+            setattr(a, k, v)
+    os.makedirs(a.work, exist_ok=True)
+    os.makedirs(a.out, exist_ok=True)
+    if a.cmd == "params":
+        return cmd_params(a)
+    log(f"preset {a.preset}: " + (f"{a.brains} male fly brain(s), neuron = {a.neuron}" if a.arch == "colony" else
+                                   f"fly-brain MoE, {a.layers} layers x {a.brains} expert brains" if a.arch == "moe"
+                                   else f"control baseline {a.arch}"))
+    if a.cmd in ("pretrain", "midtrain", "longctx", "sft"):
+        if a.cmd == "longctx" and a.long_tokens <= 0:
+            log("longctx: --long-tokens is 0, skipping"); return
+        return cmd_train(a, a.cmd)
+    if a.cmd == "eval":
+        return cmd_eval(a)
+    if a.cmd == "probe":
+        return cmd_probe(a)
+    if a.cmd == "generate":
+        return cmd_generate(a)
+    import subprocess
+    pos = sys.argv.index("all")
+    for st in ["pretrain", "midtrain", "longctx", "sft", "eval"]:
+        log(f"===== {st} =====")
+        subprocess.run([sys.executable, os.path.abspath(__file__), st] + sys.argv[1:pos] + sys.argv[pos + 1:], check=True)
+
+
+if __name__ == "__main__":
+    main()
