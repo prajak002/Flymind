@@ -1132,16 +1132,18 @@ class CXMixer(nn.Module):
     write the result back into themselves only. Every other population still talks to them only through real
     synapses, so the connectome stays the only route to the descending read-out."""
 
-    def __init__(self, idx, d, a):
+    def __init__(self, idx, d, a, Pn=None):
         super().__init__()
         self.register_buffer("idx", torch.as_tensor(idx, dtype=torch.long), persistent=False)
+        self.wall = getattr(a, "cx_write", "cx") == "all"              # ablation: broadcast to every population
+        self.Pn = Pn
         n, D = len(idx), a.cx_dim
         self.H = a.cx_heads
         self.norm = nn.LayerNorm(n * d)
         self.up = nn.Linear(n * d, D, bias=False)
         self.qkv = nn.Linear(D, 3 * D, bias=False)
         self.o = nn.Linear(D, D, bias=False)
-        self.down = nn.Linear(D, n * d, bias=False)
+        self.down = nn.Linear(D, (Pn if self.wall else n) * d, bias=False)
         nn.init.zeros_(self.down.weight)                                # starts as an exact no-op
         self.mlp = nn.Sequential(nn.LayerNorm(D), nn.Linear(D, 4 * D, bias=False), nn.GELU(),
                                  nn.Linear(4 * D, D, bias=False)) if a.cx_mlp else None
@@ -1156,6 +1158,8 @@ class CXMixer(nn.Module):
         h = h + self.o(y.permute(1, 2, 0, 3).reshape(B, T, D))
         if self.mlp is not None:
             h = h + self.mlp(h)
+        if self.wall:
+            return x + self.down(h).view(B, T, Pn, d).permute(2, 0, 1, 3).to(x.dtype)
         out = self.down(h).view(B, T, len(self.idx), d).permute(2, 0, 1, 3)
         return x.index_add(0, self.idx, out.to(x.dtype))
 
@@ -1364,7 +1368,8 @@ class FlyFormer(TiedLMMixin, nn.Module):
             assert cxp, "no central-complex populations found"
             self.cfg.update(cx_at=getattr(a, "cx_at"), cx_dim=a.cx_dim, cx_heads=a.cx_heads, cx_mlp=a.cx_mlp)
             self.pg_info["cx_pops"] = cxp
-            self.cx = nn.ModuleDict({str(i): CXMixer(cxp, d, a) for i in self.cx_at})
+            self.cfg.update(cx_write=getattr(a, "cx_write", "cx"))
+            self.cx = nn.ModuleDict({str(i): CXMixer(cxp, d, a, Pn) for i in self.cx_at})
         self.mb_at = [int(i) for i in str(getattr(a, "mb_at", "") or "").split(",") if i.strip()]
         self.mb = nn.ModuleDict()
         if self.mb_at:
@@ -2481,6 +2486,7 @@ def main():
     g.add_argument("--cx-dim", type=int, default=512, help="width of the central-complex attention")
     g.add_argument("--cx-heads", type=int, default=8)
     g.add_argument("--cx-mlp", type=int, default=0, help="add a 4x MLP after central-complex attention")
+    g.add_argument("--cx-write", choices=["cx", "all"], default="cx", help="cx: write back to central complex only; all: ablation, broadcast")
     g.add_argument("--mb-at", default="", help="FlyFormer-2: hop indices after which the mushroom-body memory runs, e.g. 1,4")
     g.add_argument("--mb-keys", type=int, default=4096, help="Kenyon-cell code size (all heads)")
     g.add_argument("--mb-heads", type=int, default=4)
