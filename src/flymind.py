@@ -1062,6 +1062,104 @@ def population_graph(g, a, g_real=None):
     return out
 
 
+def pop_classes(a):
+    """Dominant cell class of every population (e.g. 'CX', 'MBON', 'Kenyon_Cell', 'DAN'), from the real assignment."""
+    import pandas as pd
+    tag = f"P{a.pops}_k{a.syn_k}_min{a.min_syn}_sub{a.subsample_neurons}_v{POP_CACHE_VERSION}"
+    cache = os.path.join(a.data_dir, f"popclass_{tag}.json")
+    if os.path.exists(cache):
+        return json.load(open(cache))
+    pop = np.load(os.path.join(a.data_dir, f"popassign_{tag}.npz"), allow_pickle=True)["pop"]
+    nz = pd.read_csv(os.path.join(a.data_dir, "neurons.csv.gz"), usecols=["class"])
+    cls = []
+    for p_ in range(a.pops):
+        vc = nz["class"].iloc[np.where(pop == p_)[0]].dropna().astype(str).value_counts()
+        cls.append(str(vc.index[0]) if len(vc) else "none")
+    json.dump(cls, open(cache, "w"))
+    return cls
+
+
+class MBMemory(nn.Module):
+    """FlyFormer-2 C3: mushroom-body fast-weight memory. Kenyon-cell populations give a sparse high-dimensional key
+    (top-frac of mb_keys units, as APL inhibition keeps ~5% of KCs active); dopamine populations set how strongly each
+    token is written; MBON populations read the memory. Parallel causal form of decayed Hebbian fast weights:
+        out_t = sum_{s<t} beta_s * gamma^(t-s) * <k_s, k_t> * v_s
+    (the online delta-rule correction is a follow-up). Output is added to the MBON populations only."""
+
+    def __init__(self, kc, mbon, dan, d, a):
+        super().__init__()
+        for n_, v_ in (("kc", kc), ("mbon", mbon), ("dan", dan)):
+            self.register_buffer(n_, torch.as_tensor(v_, dtype=torch.long), persistent=False)
+        self.H, self.K = a.mb_heads, a.mb_keys // a.mb_heads
+        self.keep = max(1, int(round(a.mb_frac * self.K)))
+        nin = (len(kc) + len(mbon)) * d
+        self.norm = nn.LayerNorm(nin)
+        self.key = nn.Linear(len(kc) * d, a.mb_keys, bias=False)        # PN->KC style random-like expansion (learned)
+        self.val = nn.Linear(nin, a.mb_heads * a.mb_vdim, bias=False)
+        self.beta = nn.Linear(len(dan) * d, a.mb_heads)                  # dopamine -> write strength per head
+        nn.init.zeros_(self.beta.weight); nn.init.constant_(self.beta.bias, -2.0)
+        self.decay = nn.Parameter(torch.full((a.mb_heads,), 3.0))       # gamma = sigmoid(3) ~ 0.95 per token
+        self.out = nn.Linear(a.mb_heads * a.mb_vdim, len(mbon) * d, bias=False)
+        nn.init.zeros_(self.out.weight)
+        self.vd = a.mb_vdim
+
+    def forward(self, x, pos, mask):
+        Pn, B, T, d = x.shape
+        g = lambda idx: x[idx].permute(1, 2, 0, 3).reshape(B, T, -1)
+        z = self.norm(torch.cat([g(self.kc), g(self.mbon)], -1))
+        kc_in = z[..., : len(self.kc) * d]
+        k = F.relu(self.key(kc_in)).view(B, T, self.H, self.K)
+        th = k.topk(self.keep, -1).values[..., -1:]                     # APL: keep the top few per head
+        k = torch.where(k >= th, k, torch.zeros_like(k))
+        k = k / (k.norm(dim=-1, keepdim=True) + 1e-6)
+        v = self.val(z).view(B, T, self.H, self.vd)
+        beta = torch.sigmoid(self.beta(g(self.dan)))                    # [B, T, H]
+        kh, vh = k.permute(0, 2, 1, 3), v.permute(0, 2, 1, 3)           # [B, H, T, *]
+        S = kh @ kh.transpose(-1, -2)                                   # [B, H, T(query), T(key)]
+        t = torch.arange(T, device=x.device)
+        dt = (t[:, None] - t[None, :]).float()
+        lg = F.logsigmoid(self.decay)[None, :, None, None] * dt.clamp(min=0)   # log gamma^(t-s)
+        same = mask[:, :1, :T, :T] if mask.dtype == torch.bool else (mask[:, :1, :T, :T] > -1)  # same document
+        ok = (dt > 0)[None, None] & same
+        W = torch.where(ok, torch.exp(lg) * S * beta.permute(0, 2, 1)[:, :, None, :], torch.zeros_like(S))
+        y = (W @ vh).permute(0, 2, 1, 3).reshape(B, T, -1)
+        out = self.out(y).view(B, T, len(self.mbon), d).permute(2, 0, 1, 3)
+        return x.index_add(0, self.mbon, out.to(x.dtype))
+
+
+class CXMixer(nn.Module):
+    """FlyFormer-2 C2: the central-complex populations run one full-width causal attention over the sequence and
+    write the result back into themselves only. Every other population still talks to them only through real
+    synapses, so the connectome stays the only route to the descending read-out."""
+
+    def __init__(self, idx, d, a):
+        super().__init__()
+        self.register_buffer("idx", torch.as_tensor(idx, dtype=torch.long), persistent=False)
+        n, D = len(idx), a.cx_dim
+        self.H = a.cx_heads
+        self.norm = nn.LayerNorm(n * d)
+        self.up = nn.Linear(n * d, D, bias=False)
+        self.qkv = nn.Linear(D, 3 * D, bias=False)
+        self.o = nn.Linear(D, D, bias=False)
+        self.down = nn.Linear(D, n * d, bias=False)
+        nn.init.zeros_(self.down.weight)                                # starts as an exact no-op
+        self.mlp = nn.Sequential(nn.LayerNorm(D), nn.Linear(D, 4 * D, bias=False), nn.GELU(),
+                                 nn.Linear(4 * D, D, bias=False)) if a.cx_mlp else None
+
+    def forward(self, x, pos, mask):
+        Pn, B, T, d = x.shape
+        z = x[self.idx].permute(1, 2, 0, 3).reshape(B, T, -1)          # [B, T, n*d]
+        h = self.up(self.norm(z))
+        D = h.shape[-1]
+        q, k, v = self.qkv(h).view(B, T, 3, self.H, D // self.H).permute(2, 3, 0, 1, 4)   # [3, H, B, T, dh]
+        y = F.scaled_dot_product_attention(_rope(q, pos), _rope(k, pos), v, attn_mask=mask.transpose(0, 1))
+        h = h + self.o(y.permute(1, 2, 0, 3).reshape(B, T, D))
+        if self.mlp is not None:
+            h = h + self.mlp(h)
+        out = self.down(h).view(B, T, len(self.idx), d).permute(2, 0, 1, 3)
+        return x.index_add(0, self.idx, out.to(x.dtype))
+
+
 def _rope(x, pos):
     half = x.shape[-1] // 2
     freq = 10000 ** (-torch.arange(half, device=x.device, dtype=torch.float32) / half)
@@ -1258,6 +1356,25 @@ class FlyFormer(TiedLMMixin, nn.Module):
         if self.router is not None:
             nn.init.normal_(self.router.weight, std=0.02)
         self.blocks = nn.ModuleList(FlyBlock(Pn, d, mask, prior, dale, mod, a) for _ in range(a.layers))
+        self.cx_at = [int(i) for i in str(getattr(a, "cx_at", "") or "").split(",") if i.strip()]
+        self.cx = nn.ModuleDict()
+        if self.cx_at:
+            cls = pop_classes(a)
+            cxp = [b * P + i for b in range(K) for i, c in enumerate(cls) if c == "CX"]
+            assert cxp, "no central-complex populations found"
+            self.cfg.update(cx_at=getattr(a, "cx_at"), cx_dim=a.cx_dim, cx_heads=a.cx_heads, cx_mlp=a.cx_mlp)
+            self.pg_info["cx_pops"] = cxp
+            self.cx = nn.ModuleDict({str(i): CXMixer(cxp, d, a) for i in self.cx_at})
+        self.mb_at = [int(i) for i in str(getattr(a, "mb_at", "") or "").split(",") if i.strip()]
+        self.mb = nn.ModuleDict()
+        if self.mb_at:
+            cls = pop_classes(a)
+            pick = lambda name: [b * P + i for b in range(K) for i, c in enumerate(cls) if c == name]
+            kc, mbon, dan = pick("Kenyon_Cell"), pick("MBON"), pick("DAN")
+            assert kc and mbon and dan, f"mushroom body not found: KC {kc} MBON {mbon} DAN {dan}"
+            self.cfg.update(mb_at=getattr(a, "mb_at"), mb_keys=a.mb_keys, mb_heads=a.mb_heads, mb_frac=a.mb_frac, mb_vdim=a.mb_vdim)
+            self.pg_info.update(mb_kc=kc, mb_mbon=mbon, mb_dan=dan)
+            self.mb = nn.ModuleDict({str(i): MBMemory(kc, mbon, dan, d, a) for i in self.mb_at})
         self.n_out = PopNorm(len(self.outp), d)
         self.readout = nn.Linear(K * n_out * d, D, bias=False)                     # descending populations -> stream
         self.ckpt = a.pop_ckpt
@@ -1291,8 +1408,12 @@ class FlyFormer(TiedLMMixin, nn.Module):
         if state is not None:
             ids, reset = torch.cat([state[0], ids], 1), torch.cat([state[1], reset], 1)
         x, pos, mask, lb = self.embed(ids, reset)
-        for blk in self.blocks:
+        for li, blk in enumerate(self.blocks):
             x = checkpoint(blk, x, pos, mask, use_reentrant=False) if (self.ckpt and torch.is_grad_enabled()) else blk(x, pos, mask)
+            if str(li) in self.cx:
+                x = self.cx[str(li)](x, pos, mask)
+            if str(li) in self.mb:
+                x = self.mb[str(li)](x, pos, mask)
         y = self.read_out(self.n_out(x[self.outp]))                                     # only descending populations
         aux = [b.aux for b in self.blocks if b.aux is not None]
         if aux:
@@ -1791,6 +1912,19 @@ def cmd_train(a, stage):
     if a.init_from:
         load_weights(model, a.init_from)
         log(f"{stage}: initialised from {a.init_from}")
+    if getattr(a, "compile", 0) and hasattr(model, "blocks"):
+        import torch._dynamo as _dyn                                    # one graph per block instance (shared code object)
+        _dyn.config.cache_size_limit = max(_dyn.config.cache_size_limit, 64)
+        if hasattr(_dyn.config, "recompile_limit"):
+            _dyn.config.recompile_limit = max(_dyn.config.recompile_limit, 64)
+        if hasattr(_dyn.config, "accumulated_recompile_limit"):
+            _dyn.config.accumulated_recompile_limit = max(_dyn.config.accumulated_recompile_limit, 512)
+        def _fast(m_, T_):                                               # compiled only for full-length training batches;
+            eager, comp = m_.forward, torch.compile(m_.forward, dynamic=False)   # probes/eval (any length) stay eager
+            return lambda x, pos, mask: comp(x, pos, mask) if x.shape[2] == T_ else eager(x, pos, mask)
+        for m_ in list(model.blocks) + list(getattr(model, "cx", {}).values()) + list(getattr(model, "mb", {}).values()):
+            m_.forward = _fast(m_, int(getattr(a, STAGE_DEFAULTS[stage]["L"])))
+        log(f"{stage}: torch.compile on {len(model.blocks)} blocks")
     spec = STAGE_DEFAULTS[stage]
     total_tokens = getattr(a, spec["tokens"])
     if total_tokens <= 0:
@@ -2343,6 +2477,16 @@ def main():
     g.add_argument("--syn-k", type=int, default=8, help="strongest presynaptic populations kept per population")
     g.add_argument("--membrane", type=int, default=3, help="leaky membrane kernel length over past tokens (0 = off)")
     g.add_argument("--pop-ckpt", type=int, default=0, help="activation checkpointing per block")
+    g.add_argument("--cx-at", default="", help="FlyFormer-2: hop indices after which the central complex runs global attention, e.g. 2,4,6")
+    g.add_argument("--cx-dim", type=int, default=512, help="width of the central-complex attention")
+    g.add_argument("--cx-heads", type=int, default=8)
+    g.add_argument("--cx-mlp", type=int, default=0, help="add a 4x MLP after central-complex attention")
+    g.add_argument("--mb-at", default="", help="FlyFormer-2: hop indices after which the mushroom-body memory runs, e.g. 1,4")
+    g.add_argument("--mb-keys", type=int, default=4096, help="Kenyon-cell code size (all heads)")
+    g.add_argument("--mb-heads", type=int, default=4)
+    g.add_argument("--mb-frac", type=float, default=0.05, help="share of Kenyon-cell units active per head")
+    g.add_argument("--mb-vdim", type=int, default=64, help="value size per memory head")
+    g.add_argument("--compile", type=int, default=0, help="torch.compile every FlyFormer block (same math, ~1.9x faster)")
     g.add_argument("--pop-experts", type=int, default=0,
                    help="0 = dense population MLP (FlyFormer-FF); E > 0 = E experts per population (FlyFormer-MoE)")
     g.add_argument("--pop-topk", type=int, default=2, help="experts each population routes a token to")
