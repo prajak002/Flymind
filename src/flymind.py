@@ -1057,7 +1057,7 @@ def population_graph(g, a, g_real=None):
         frontier = nxt
     out = dict(P=np.int64(P), mask=mask, prior=prior.astype(np.float32), dale=dale.astype(np.float32),
                roles=roles, pop=pop, inp=in_p, outp=out_p, mod=np.where(roles == "mod")[0],
-               hops_to_output=np.int64(dist[out_p].min()), n_edges=np.int64(mask.sum()))
+               hops_to_output=np.int64(dist[out_p].min()), n_edges=np.int64(mask.sum()), S=S.astype(np.float32))
     np.savez(cache, **out)
     return out
 
@@ -1428,7 +1428,358 @@ class FlyFormer(TiedLMMixin, nn.Module):
         return y.transpose(0, 1)[-n_new:], [ids, reset], lb
 
 
-ARCHS = {"colony": "FlyColony", "moe": "FlyMoE", "flyformer": "FlyFormer", "transformer": "SeqLM", "gru": "GRULM"}
+# ============================================================================ FlyMind-5
+# Five recurrent state-space brains cut out of the same 64-population male connectome, talking to each other only
+# through Hierarchical Population Attention (HPA). Proposal sections 2.3-2.4, gates G1/G2.
+#
+#   * brains            communities of the population graph (greedy modularity, forced to --f5-brains groups).
+#                       --f5-partition random keeps the group sizes but assigns populations at random (G2 control).
+#   * stage A, local    per population: a gated linear recurrence over tokens (parallel scan, linear in T) whose input
+#                       is the population itself plus its real presynaptic partners INSIDE the brain (Dale sign x
+#                       learned strength, optional per-token sender/receiver gates), then causal attention over the
+#                       last --f5-window tokens only.
+#   * stage B, summary  every brain projects its state to one summary vector per token and pools it over aligned
+#                       blocks of 2, 4, 8, ... tokens (document-aware).
+#   * stage C, router   every brain reads, per token, at most log2(t) + 1 block summaries of each brain; together they
+#                       cover its whole document prefix exactly once. Logits carry the 5 x 5 connectome routing prior
+#                       (log share of synapses from brain c to brain b) and a per-level bias. The write-back gate
+#                       starts at zero, so a fresh model is exactly the no-routing model.
+#
+# Strict bottleneck as in FlyFormer: tokens enter only sensory populations, logits are read only from descending
+# populations. Populations of different brains exchange information only through stage C.
+# Cost per layer: O(T * (w + brains * log2 T)) attention keys per token, against O(T^2) for full attention.
+def brain_synapses(g, pg):
+    """Synapse counts between populations on the kept projections, S[target, source]."""
+    P = int(pg["P"])
+    if "S" in pg:
+        S = np.asarray(pg["S"], np.float64)
+    else:                                                             # population-graph caches written before FlyMind-5
+        key = pg["pop"][g["post"]] * P + pg["pop"][g["pre"]]
+        S = np.bincount(key, weights=g["syn"].astype(np.float64), minlength=P * P).reshape(P, P)
+    return np.where(pg["mask"], S, 0.0)
+
+
+def greedy_communities(W, n):
+    """Clauset-Newman-Moore greedy modularity merging down to exactly n groups. W [P, P] -> labels [P], modularity."""
+    W = np.array(W, np.float64)
+    W = W + W.T
+    np.fill_diagonal(W, 0.0)
+    e = W / max(W.sum(), 1e-12)
+    a = e.sum(1)
+    groups = {i: [i] for i in range(len(W))}
+    while len(groups) > n:
+        ids = list(groups)
+        best = None
+        for linked in (True, False):                                  # merge linked groups first, like networkx
+            for x in range(len(ids)):
+                for y in range(x + 1, len(ids)):
+                    i, j = ids[x], ids[y]
+                    if linked and e[i, j] <= 0:
+                        continue
+                    dq = 2 * (e[i, j] - a[i] * a[j])
+                    if best is None or dq > best[0]:
+                        best = (dq, i, j)
+            if best is not None:
+                break
+        _, i, j = best
+        e[i, i] += e[j, j] + e[i, j] + e[j, i]
+        keep = [k for k in ids if k not in (i, j)]
+        e[i, keep] += e[j, keep]
+        e[keep, i] += e[keep, j]
+        e[j, :] = 0; e[:, j] = 0; e[i, j] = 0
+        a[i] += a[j]; a[j] = 0
+        groups[i] += groups.pop(j)
+    lab = np.zeros(len(W), np.int64)
+    for b, members in enumerate(groups.values()):
+        lab[members] = b
+    Wn = W / max(W.sum(), 1e-12)
+    q = sum(Wn[np.ix_(lab == b, lab == b)].sum() - Wn[lab == b].sum() ** 2 for b in range(n))
+    return lab, float(q)
+
+
+def brain_partition(S, pg, a):
+    """Population -> brain id, brains ordered by neuron count (largest first)."""
+    P, n = int(pg["P"]), int(a.f5_brains)
+    lab, q = greedy_communities(S, n)
+    size = np.bincount(pg["pop"], minlength=P).astype(np.float64) if "pop" in pg else np.ones(P)
+    order = np.argsort([-size[lab == b].sum() for b in range(n)], kind="stable")
+    lab = np.argsort(order)[lab]
+    if a.f5_partition == "random":                                    # same group sizes, random membership
+        lab = lab[np.random.default_rng(int(a.f5_part_seed)).permutation(P)]
+    return lab, q
+
+
+def f5_scan(la, b):
+    """h_t = a_t * h_{t-1} + b_t along dim 2 with h_{-1} = 0, given la = log a_t <= 0. Parallel and stable: the
+    signed input is split into its positive and negative parts and each is summed in log space."""
+    with torch.autocast(la.device.type, enabled=False):
+        la, b = la.float(), b.float()
+        A = la.cumsum(2)
+        pos = torch.logcumsumexp(torch.log(F.relu(b) + 1e-30) - A, 2)
+        neg = torch.logcumsumexp(torch.log(F.relu(-b) + 1e-30) - A, 2)
+        return torch.exp(A + pos) - torch.exp(A + neg)
+
+
+def dyadic_index(T, level, start, dev):
+    """Block of the given level in the binary split of the prefix [0, t]. -> block index [T], usable [B, T]
+    (the block exists for t and ends after the start of t's document)."""
+    n = torch.arange(1, T + 1, device=dev)
+    k = (n >> level) - 1
+    ok = ((n >> level) & 1).bool()[None] & (((k + 1) << level)[None] > start)
+    return k.clamp(min=0), ok
+
+
+class HPA(nn.Module):
+    """Stages B and C: dyadic summaries of every brain, and the connectome-biased router between brains."""
+
+    def __init__(self, brains, d, R, a):
+        super().__init__()
+        nb, Ds, H = len(brains), a.f5_sum_dim, a.f5_route_heads
+        assert Ds % H == 0
+        self.nb, self.Ds, self.H = nb, Ds, H
+        for b, idx in enumerate(brains):
+            self.register_buffer(f"idx{b}", torch.as_tensor(idx, dtype=torch.long), persistent=False)
+        self.sizes = [len(i) for i in brains]
+        self.norm = nn.ModuleList(nn.LayerNorm(n * d) for n in self.sizes)
+        self.summ = nn.ModuleList(nn.Linear(n * d, Ds, bias=False) for n in self.sizes)
+        eye = torch.eye(Ds).expand(nb, Ds, Ds)
+        self.WL = nn.Parameter(0.5 * eye + 0.02 * torch.randn(nb, Ds, Ds))      # starts as mean pooling
+        self.WR = nn.Parameter(0.5 * eye + 0.02 * torch.randn(nb, Ds, Ds))
+        s = 1 / math.sqrt(Ds)
+        self.Wq = nn.Parameter(torch.randn(nb, Ds, Ds) * s)
+        self.Wk = nn.Parameter(torch.randn(nb, Ds, Ds) * s)
+        self.Wv = nn.Parameter(torch.randn(nb, Ds, Ds) * s)
+        self.out = nn.ModuleList(nn.Linear(Ds, n * d, bias=False) for n in self.sizes)
+        self.gamma = nn.Parameter(torch.zeros(nb))                              # write-back gate, zero = no routing
+        self.register_buffer("R", torch.as_tensor(R, dtype=torch.float32), persistent=False)
+        self.delta = nn.Parameter(torch.zeros(nb, nb))                          # learned correction of the prior
+        self.lam = nn.Parameter(torch.zeros(32))                                # per-level bias
+        self.c_route, self.c_div, self.c_pred, self.c_align = a.f5_route, a.f5_div, a.f5_pred, a.f5_align
+        self.Wp = nn.Parameter(torch.randn(nb, Ds, Ds) * s) if self.c_pred > 0 else None
+        self.Wa = nn.Parameter(torch.randn(nb, Ds, 64) * s) if self.c_align > 0 else None
+        self.aux, self.usage = None, None
+
+    @staticmethod
+    def _rms(z):
+        return z * torch.rsqrt(z.pow(2).mean(-1, keepdim=True) + 1e-6)
+
+    def summaries(self, x, reset):
+        """x [P, B, T, d] -> list over levels of [nb, B, T >> level, Ds]."""
+        Pn, B, T, d = x.shape
+        z = torch.stack([self.summ[b](self.norm[b](x[getattr(self, f"idx{b}")].permute(1, 2, 0, 3).reshape(B, T, -1)))
+                         for b in range(self.nb)])
+        levels, r = [self._rms(z)], reset
+        while levels[-1].shape[2] >= 2:
+            z = levels[-1]
+            n = z.shape[2] // 2
+            zl, zr = z[:, :, 0:2 * n:2], z[:, :, 1:2 * n:2]
+            rl, rr = r[:, 0:2 * n:2], r[:, 1:2 * n:2]
+            zl = zl * (~rr)[None, :, :, None].to(z.dtype)             # a document that starts in the right half
+            levels.append(self._rms(torch.einsum("nbtd,nde->nbte", zl, self.WL)        # hides the left half
+                                    + torch.einsum("nbtd,nde->nbte", zr, self.WR)))
+            r = rl | rr
+        return levels
+
+    def forward(self, x, pos):
+        Pn, B, T, d = x.shape
+        nb, H, Ds = self.nb, self.H, self.Ds
+        dk = Ds // H
+        idx = torch.arange(T, device=x.device)
+        start, reset = idx[None] - pos, pos == 0
+        levels = self.summaries(x, reset)
+        z0 = levels[0]
+        proj = lambda z, W: torch.bmm(z.reshape(nb, -1, Ds), W.to(z.dtype)).view(nb, B, -1, Ds)
+        gidx, oks, off = [], [], 0
+        for lv, z in enumerate(levels):                                # one gather over all levels
+            k, ok = dyadic_index(T, lv, start, x.device)
+            gidx.append(k + off); oks.append(ok); off += z.shape[2]
+        gidx, ok, Lv = torch.stack(gidx, 1), torch.stack(oks, -1), len(levels)          # [T, Lv], [B, T, Lv]
+        zcat = torch.cat(levels, 2)
+        # keys / values [B, T, H, sender * Lv, dk]; queries [B, T, H, receiver, dk]
+        kv = lambda W: proj(zcat, W)[:, :, gidx].view(nb, B, T, Lv, H, dk).permute(1, 2, 4, 0, 3, 5).reshape(B, T, H, nb * Lv, dk)
+        q = proj(z0, self.Wq).view(nb, B, T, H, dk).permute(1, 2, 3, 0, 4)
+        bias = ((self.R + self.delta)[:, :, None] + self.lam[:Lv]).reshape(nb, nb * Lv)  # [receiver, sender * Lv]
+        lg = q @ kv(self.Wk).transpose(-1, -2) / math.sqrt(dk) + bias.to(q.dtype)
+        lg = lg.masked_fill(~ok[:, :, None, None, None, :].expand(B, T, 1, 1, nb, Lv).reshape(B, T, 1, 1, nb * Lv), float("-inf"))
+        att = torch.softmax(lg.float(), -1)
+        m = (att.to(x.dtype) @ kv(self.Wv)).permute(3, 0, 1, 2, 4).reshape(nb, B, T, Ds)
+        att = att.view(B, T, H, nb, nb, Lv)
+        for b in range(nb):
+            o = self.out[b](m[b]).view(B, T, self.sizes[b], d).permute(2, 0, 1, 3)
+            x = x.index_add(0, getattr(self, f"idx{b}"), (self.gamma[b] * o).to(x.dtype))
+        # ---- specialisation losses
+        use = att.float().sum(-1).mean((0, 1, 2, 3))                  # share of routing mass per source brain
+        self.usage = use.detach()
+        aux = self.c_route * (use * torch.log(use * nb + 1e-9)).sum()
+        zm = F.normalize(z0.float().mean((1, 2)), dim=-1)
+        cos = zm @ zm.t()
+        aux = aux + self.c_div * (cos.pow(2).sum() - cos.diagonal().pow(2).sum()) / max(1, nb * (nb - 1))
+        if self.Wp is not None and T > 1:                             # each brain predicts its next summary
+            pred = torch.einsum("nbtd,nde->nbte", z0[:, :, :-1], self.Wp).float()
+            keep = (~reset[:, 1:]).float()[None]
+            err = 1 - F.cosine_similarity(pred, z0[:, :, 1:].detach().float(), dim=-1)
+            aux = aux + self.c_pred * (err * keep).sum() / (keep.sum() * nb).clamp_min(1)
+        if self.Wa is not None:                                       # cross-brain agreement in a shared space
+            sh = F.normalize(torch.einsum("nbtd,nde->nbte", z0, self.Wa).float(), dim=-1)
+            other = (sh.sum(0, keepdim=True) - sh).detach()
+            aux = aux + self.c_align * (1 - F.cosine_similarity(sh, other, dim=-1)).mean()
+        self.aux = aux
+        return x
+
+
+class F5Block(nn.Module):
+    """One FlyMind-5 layer: state-space step inside each brain -> local window attention -> HPA -> population MLP."""
+
+    def __init__(self, Pn, d, mask, prior, dale, brains, R, a):
+        super().__init__()
+        self.Pn, self.d, self.w = Pn, d, int(a.f5_window)
+        self.th = max(1, d // a.pop_head_dim)
+        assert d % self.th == 0
+        s, f = 1 / math.sqrt(d), int(a.pop_mlp * d)
+        self.n1, self.n2, self.n3 = PopNorm(Pn, d), PopNorm(Pn, d), PopNorm(Pn, d)
+        # stage A: gated recurrence with intra-brain synaptic input
+        self.Wcv = nn.Parameter(torch.randn(Pn, d, 2 * d) * s)        # own candidate | value sent along synapses
+        self.Wa = nn.Parameter(torch.randn(Pn, d, d) * s * 0.1)
+        self.ba = nn.Parameter(torch.linspace(0.0, 4.0, d).repeat(Pn, 1, 1, 1))   # retention 0.5 ... 0.98 per channel
+        self.Wo_a = nn.Parameter(torch.zeros(Pn, d, d))
+        self.register_buffer("neg", torch.where(torch.from_numpy(mask), 0.0, float("-inf")), persistent=False)
+        self.register_buffer("dale", torch.from_numpy(dale), persistent=False)
+        self.register_buffer("prior", torch.from_numpy(prior), persistent=False)
+        learn = a.f5_gates != "fixed"
+        self.edge_bias = nn.Parameter(torch.zeros(Pn, Pn), requires_grad=learn)
+        self.prior_gain = nn.Parameter(torch.ones(()), requires_grad=learn)
+        self.rho = nn.Parameter(torch.full((Pn, Pn), math.log(0.9 / 4.0)), requires_grad=learn)   # strength 1 at init
+        self.Wg = nn.Parameter(torch.zeros(Pn, d, 2)) if a.f5_gates == "token" else None   # receiver | sender gate
+        # local window attention (per population)
+        self.Wqkv = nn.Parameter(torch.randn(Pn, d, 3 * d) * s)
+        self.Wo_t = nn.Parameter(torch.zeros(Pn, d, d))
+        self.hpa = HPA(brains, d, R, a) if a.f5_hpa else None
+        self.W1 = nn.Parameter(torch.randn(Pn, d, f) * s)
+        self.W2 = nn.Parameter(torch.zeros(Pn, f, d))
+        self.act = a.pop_act
+        self.aux = None
+
+    def synapses(self):
+        """Static intra-brain mixing matrix [target, source]: softmax over real partners x Dale sign x strength."""
+        alpha = torch.softmax(self.edge_bias + self.prior_gain * self.prior + self.neg, -1)
+        return alpha * self.dale * (0.1 + 4.9 * torch.sigmoid(self.rho))
+
+    def _state(self, x, pos):
+        Pn, B, T, d = x.shape
+        u = self.n1(x)
+        cand, v = _pmm(u, self.Wcv).split(d, -1)
+        if self.Wg is not None:
+            gate = 2 * torch.sigmoid(_pmm(u, self.Wg))                # 1 at init
+            v = v * gate[..., 1:]
+        msg = torch.einsum("ij,jbtd->ibtd", self.synapses().to(v.dtype), v)
+        if self.Wg is not None:
+            msg = msg * gate[..., :1]
+        z = (_pmm(u, self.Wa) + self.ba).float()
+        la = F.logsigmoid(z).masked_fill((pos == 0)[None, :, :, None], -30.0)   # a new document forgets the state
+        h = f5_scan(la, torch.sigmoid(-z) * (cand + msg).float())
+        return x + _pmm(h.to(x.dtype), self.Wo_a)
+
+    def _heads(self, t):                                               # [P, B, T, d] -> [P*th, B, T, dh]
+        Pn, B, T, d = t.shape
+        return t.view(Pn, B, T, self.th, d // self.th).permute(0, 3, 1, 2, 4).reshape(Pn * self.th, B, T, d // self.th)
+
+    def _window(self, x, pos):
+        """Causal attention over the last w tokens of the same document. Chunks of w queries see 2w keys: O(T w)."""
+        Pn, B, T, d = x.shape
+        w, th, dh = self.w, self.th, d // self.th
+        q, k, v = _pmm(self.n2(x), self.Wqkv).split(d, -1)
+        q, k, v = _rope(self._heads(q), pos), _rope(self._heads(k), pos), self._heads(v)
+        C = -(-T // w)
+        pe = C * w - T
+        idx = torch.arange(C * w, device=x.device)
+        start = torch.cat([idx[None, :T] - pos, idx[None, T:].expand(B, pe)], 1)        # padding: its own document
+        qpos = idx.view(C, w, 1)
+        kpos = (torch.arange(C, device=x.device) * w)[:, None, None] + torch.arange(-w, w, device=x.device)[None, None]
+        same = start[:, kpos.clamp(min=0).view(C, 2 * w)][:, :, None, :] == start.view(B, C, w, 1)
+        ok = ((kpos >= 0) & (kpos <= qpos) & (qpos - kpos < w))[None] & same
+        ok = ok | (kpos == qpos)[None]
+        chunk_q = lambda t: F.pad(t, (0, 0, 0, pe)).view(Pn * th, B, C, w, dh)
+        chunk_k = lambda t: F.pad(t, (0, 0, w, pe)).unfold(2, 2 * w, w).transpose(-1, -2)
+        y = F.scaled_dot_product_attention(chunk_q(q), chunk_k(k), chunk_k(v), attn_mask=ok[None])
+        y = y.reshape(Pn * th, B, C * w, dh)[:, :, :T]
+        y = y.view(Pn, th, B, T, dh).permute(0, 2, 3, 1, 4).reshape(Pn, B, T, d)
+        return x + _pmm(y, self.Wo_t)
+
+    def _act(self, u):
+        return F.relu(u).square() if self.act == "relu2" else (F.gelu(u) if self.act == "gelu" else
+                                                              (u > 0).to(u.dtype) + F.relu(u) - F.relu(u).detach())
+
+    def forward(self, x, pos, mask):
+        x = self._window(self._state(x, pos), pos)
+        if self.hpa is not None:
+            x = self.hpa(x, pos)
+            self.aux = self.hpa.aux
+        return x + _pmm(self._act(_pmm(self.n3(x), self.W1)), self.W2)
+
+
+class FlyMind5(TiedLMMixin, nn.Module):
+    """FlyMind-5: five state-space brains from connectome communities + Hierarchical Population Attention."""
+
+    def __init__(self, g, a, vocab, g_real=None):
+        super().__init__()
+        self._init_head(vocab, a.d_emb)
+        D, d = a.d_emb, a.pop_dim
+        pg = population_graph(g, a, g_real)
+        P, nb = int(pg["P"]), int(a.f5_brains)
+        S = brain_synapses(g, pg)
+        lab, q = brain_partition(S, pg, a)
+        brains = [np.where(lab == b)[0] for b in range(nb)]
+        assert all(len(b) for b in brains), "empty brain"
+        same = lab[:, None] == lab[None, :]
+        mask = (pg["mask"] & same) | np.eye(P, dtype=bool)
+        Sb = np.array([[S[np.ix_(bi, bj)].sum() for bj in brains] for bi in brains]) + 1e-9     # [receiver, sender]
+        share = Sb / Sb.sum(1, keepdims=True)
+        R = np.log(share + 1e-3) if a.f5_prior == "real" else np.zeros((nb, nb))
+        self.P, self.d, self.nb = P, d, nb
+        keys = ("arch", "d_emb", "layers", "pops", "pop_dim", "pop_mlp", "pop_act", "pop_head_dim", "syn_k", "min_syn",
+                "wiring", "subsample_neurons", "f5_brains", "f5_partition", "f5_part_seed", "f5_hpa", "f5_prior",
+                "f5_window", "f5_sum_dim", "f5_route_heads", "f5_gates", "f5_route", "f5_div", "f5_pred", "f5_align")
+        self.cfg = {k: getattr(a, k) for k in keys}
+        self.cfg.update(tokenizer=getattr(a, "tokenizer", "qwen"), vocab=vocab)
+        roles = pg["roles"]
+        self.pg_info = {"P": P, "modularity": round(q, 4), "within_brain_share": round(float(S[same].sum() / S.sum()), 4),
+                        "brains": [{"pops": int(len(b)), "sensory": int((roles[b] == "input").sum()),
+                                    "descending": int((roles[b] == "output").sum())} for b in brains],
+                        "routing_prior": np.round(share, 3).tolist(), "labels": lab.tolist()}
+        self.register_buffer("inp", torch.from_numpy(np.asarray(pg["inp"], np.int64)), persistent=False)
+        self.register_buffer("outp", torch.from_numpy(np.asarray(pg["outp"], np.int64)), persistent=False)
+        self.n_in = len(pg["inp"])
+        self.inject = nn.Parameter(torch.randn(D, self.n_in * d) / math.sqrt(D))    # token -> sensory populations
+        self.rest = nn.Parameter(torch.randn(P, 1, 1, d) * 0.02)
+        prior = np.where(mask, pg["prior"], 0.0).astype(np.float32)
+        dale = np.asarray(pg["dale"], np.float32)
+        self.blocks = nn.ModuleList(F5Block(P, d, mask, prior, dale, brains, R, a) for _ in range(a.layers))
+        self.n_out = PopNorm(len(self.outp), d)
+        self.readout = nn.Linear(len(self.outp) * d, D, bias=False)                 # descending populations -> stream
+        self.ckpt = a.pop_ckpt
+
+    def run(self, ids, reset, state=None):
+        from torch.utils.checkpoint import checkpoint
+        n_new = ids.shape[1]
+        if state is not None:
+            ids, reset = torch.cat([state[0], ids], 1), torch.cat([state[1], reset], 1)
+        B, T = ids.shape
+        pos, mask = segment_info(reset)
+        inj = (self.emb(ids) @ self.inject).view(B, T, self.n_in, self.d).permute(2, 0, 1, 3)
+        x = self.rest.expand(self.P, B, T, self.d).index_add(0, self.inp, inj)      # only sensory populations
+        for blk in self.blocks:
+            x = checkpoint(blk, x, pos, mask, use_reentrant=False) if (self.ckpt and torch.is_grad_enabled()) else blk(x, pos, mask)
+        out = self.n_out(x[self.outp])                                              # only descending populations
+        y = self.readout(out.permute(1, 2, 0, 3).reshape(B, T, -1))
+        aux = [b.aux for b in self.blocks if b.aux is not None]
+        lb = torch.stack(aux).mean() if aux else y.new_zeros(())
+        for b in self.blocks:
+            b.aux = None
+        return y.transpose(0, 1)[-n_new:], [ids, reset], lb
+
+
+ARCHS = {"colony": "FlyColony", "moe": "FlyMoE", "flyformer": "FlyFormer", "flymind5": "FlyMind5",
+         "transformer": "SeqLM", "gru": "GRULM"}
 
 
 # ============================================================================ data
@@ -1816,7 +2167,7 @@ def prefetch(gen, size=4):
 # ============================================================================ training
 def build(a, dev):
     tok = load_tokenizer()
-    g = load_graph(a) if a.arch in ("colony", "moe", "flyformer") else None
+    g = load_graph(a) if a.arch in ("colony", "moe", "flyformer", "flymind5") else None
     model = globals()[ARCHS[a.arch]](g, a, len(tok))
     if a.emb_init == "qwen" and not a.init_from:
         init_embedding_from_qwen(model.emb, a)
@@ -2018,7 +2369,8 @@ def cmd_train(a, stage):
     if RANK == 0:                                                        # for cross-architecture comparison
         el = time.time() - t0
         json.dump({"stage": stage, "arch": a.arch, "neuron": getattr(a, "neuron", None) if a.arch == "colony" else None,
-                   "brains": a.brains if a.arch in ("colony", "moe", "flyformer") else 0, "layers": a.layers if a.arch in ("moe", "flyformer") else 0,
+                   "brains": a.brains if a.arch in ("colony", "moe", "flyformer") else (a.f5_brains if a.arch == "flymind5" else 0),
+                   "layers": a.layers if a.arch in ("moe", "flyformer", "flymind5") else 0,
                    "preset": a.preset, "params": n_all, "steps": steps - step0,
                    "tokens": (steps - step0) * tps, "seconds": el, "tokens_per_s": (steps - step0) * tps / max(el, 1e-9),
                    "gpus": WORLD, "peak_gpu_gb": (torch.cuda.max_memory_allocated() / 1e9) if torch.cuda.is_available() else 0},
@@ -2331,7 +2683,7 @@ def cmd_generate(a):
 def cmd_params(a):
     """Exact parameter count of any preset, built on the meta device (no memory is allocated)."""
     tok = load_tokenizer()
-    g = load_graph(a) if a.arch in ("colony", "moe", "flyformer") else None
+    g = load_graph(a) if a.arch in ("colony", "moe", "flyformer", "flymind5") else None
     with torch.device("meta"):
         m = globals()[ARCHS[a.arch]](g, a, len(tok))
     groups = collections.OrderedDict()
@@ -2344,7 +2696,10 @@ def cmd_params(a):
             f"fly-brain MoE: {a.layers} layers x {a.brains} expert male brain(s) (ff neurons), top-{min(a.top_k, a.brains)}"
             if a.arch == "moe" else
             f"FlyFormer: {a.brains} brain(s) x {a.pops} populations x {a.pop_dim} dims, {a.layers} synaptic hops"
-            if a.arch == "flyformer" else f"control baseline: {a.arch}")
+            if a.arch == "flyformer" else
+            f"FlyMind-5: {a.f5_brains} brains over {a.pops} populations x {a.pop_dim} dims, {a.layers} layers, "
+            f"window {a.f5_window}, HPA {'on' if a.f5_hpa else 'off'}, partition {a.f5_partition}, prior {a.f5_prior}"
+            if a.arch == "flymind5" else f"control baseline: {a.arch}")
     print(f"\npreset {a.preset}: {desc}")
     for k, v in groups.items():
         print(f"  {k:40s} {v:>16,}")
@@ -2355,7 +2710,7 @@ def cmd_params(a):
     if a.arch == "colony":
         core = sum(v for k, v in groups.items() if k.startswith(BRAIN_PARAM_PREFIXES))
         print(f"  {'= BRAIN CORE (synapses, neurons, links, read/write)':40s} {core:>16,}")
-    if a.arch == "flyformer":
+    if a.arch in ("flyformer", "flymind5"):
         print(f"  population graph: {m.pg_info}")
     print(f"  {'= TOTAL':40s} {tot:>16,}")
     print(f"  {'= without word embeddings / output bias':40s} {tot - m.emb.weight.numel() - m.out_bias.numel():>16,}")
@@ -2417,6 +2772,10 @@ PRESETS.update({   # non-fly control baselines (FlyMind plan requires Transforme
                           seq_len=512, pretrain_tokens=5.0e7, milestones="1e6,1e7,5e7", midtrain_tokens=0, sft_tokens=0),
     "s-flyformer-2": dict(arch="flyformer", brains=2, pops=32, pop_dim=48, layers=9, top_k=2, min_syn=5, batch=4,
                           seq_len=512, pretrain_tokens=5.0e7, milestones="1e6,1e7,5e7", midtrain_tokens=0, sft_tokens=0),
+    # parameter-matched to FlyFormer-FF (47.2M with the 49k tokenizer) and transformer-5L (46.2M): summaries are 64
+    # wide and the population MLP is 2.5x instead of 4x to pay for the router
+    "s-flymind5": dict(arch="flymind5", pops=64, pop_dim=48, layers=9, min_syn=5, batch=4, seq_len=512, lb_coef=1.0,
+                       pop_mlp=2.5, f5_sum_dim=64, pretrain_tokens=5.0e7, milestones="1e6,1e7,5e7", midtrain_tokens=0, sft_tokens=0),
     "custom": {},
 })
 for old, new in (("1b", "xl-state-50"), ("colony50", "xl-state-50"), ("l-colony50", "xl-state-50"),
@@ -2497,6 +2856,23 @@ def main():
                    help="0 = dense population MLP (FlyFormer-FF); E > 0 = E experts per population (FlyFormer-MoE)")
     g.add_argument("--pop-topk", type=int, default=2, help="experts each population routes a token to")
     g.add_argument("--pop-capacity", type=float, default=0.0, help="0 = dropless experts; > 0 = capacity factor in training")
+    g = ap.add_argument_group("flymind-5 (five state-space brains + hierarchical population attention)")
+    g.add_argument("--f5-brains", type=int, default=5, help="brains = communities of the population graph")
+    g.add_argument("--f5-partition", choices=["real", "random"], default="real",
+                   help="random: same brain sizes, random membership (gate G2 control)")
+    g.add_argument("--f5-part-seed", type=int, default=0, help="seed of the random partition")
+    g.add_argument("--f5-hpa", type=int, default=1, help="0 = no cross-brain routing (ablation)")
+    g.add_argument("--f5-prior", choices=["real", "zero"], default="real",
+                   help="zero: the 5 x 5 routing bias is learned from zero instead of the synapse counts")
+    g.add_argument("--f5-window", type=int, default=64, help="local attention window in tokens")
+    g.add_argument("--f5-sum-dim", type=int, default=64, help="width of a brain summary")
+    g.add_argument("--f5-route-heads", type=int, default=4)
+    g.add_argument("--f5-gates", choices=["token", "static", "fixed"], default="token",
+                   help="token: per-token sender/receiver gates; static: learned strengths only; fixed: frozen")
+    g.add_argument("--f5-route", type=float, default=0.01, help="routing-balance loss weight")
+    g.add_argument("--f5-div", type=float, default=0.01, help="brain-diversity loss weight")
+    g.add_argument("--f5-pred", type=float, default=0.05, help="predictive-state loss weight (0 = off)")
+    g.add_argument("--f5-align", type=float, default=0.0, help="cross-brain agreement loss weight (0 = off)")
     g.add_argument("--tokenizer", default="qwen", help="qwen (151k, v0.1.0) | smol49k | any HF repo id")
     g.add_argument("--emb-init", choices=["qwen", "random"], default="random",
                    help="random = pure from-scratch pretraining; qwen = PCA of Qwen's embeddings")
@@ -2558,7 +2934,9 @@ def main():
     log(f"preset {a.preset}: " + (f"{a.brains} male fly brain(s), neuron = {a.neuron}" if a.arch == "colony" else
                                    f"fly-brain MoE, {a.layers} layers x {a.brains} expert brains" if a.arch == "moe"
                                    else f"FlyFormer, {a.brains} brain(s) x {a.pops} populations, {a.layers} hops"
-                                   if a.arch == "flyformer" else f"control baseline {a.arch}"))
+                                   if a.arch == "flyformer" else
+                                   f"FlyMind-5, {a.f5_brains} brains over {a.pops} populations, {a.layers} layers"
+                                   if a.arch == "flymind5" else f"control baseline {a.arch}"))
     if a.cmd in ("pretrain", "midtrain", "longctx", "sft"):
         if a.cmd == "longctx" and a.long_tokens <= 0:
             log("longctx: --long-tokens is 0, skipping"); return
