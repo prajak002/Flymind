@@ -204,12 +204,13 @@ for r in rows:
         groups.append(k)
 sm["A1"] = "Seed means per model and setting (formulas over the Runs sheet; they update when Runs is edited)"
 sm["A1"].font = Font(name=ARIAL, bold=True, size=12)
-sm["A2"] = f"Data collected {stamp}. Lower bits/byte is better. Gap is against the Transformer 5L mean of the same protocol."
+sm["A2"] = f"Data collected {stamp}. Lower bits/byte and lower perplexity are better. Perplexity depends on the tokenizer, so compare it only inside one protocol. Gap is against the Transformer 5L mean of the same protocol."
 sm["A2"].font = B
 scols = ["Model", "Setting", "Protocol", "Seeds completed", "Seeds not finished", "Mean bits/byte FineWeb", "Mean bits/byte Dolma",
          "Mean bits/byte PMC", "Mean bits/byte Sangraha (Hindi)", "Gap to Transformer 5L on FineWeb", "Mean probe answer NLL",
-         "Mean tokens/s", "Mean parameters (M)"]
-header(sm, 4, scols, [22, 44, 40, 10, 10, 11, 11, 11, 12, 13, 11, 10, 11])
+         "Mean tokens/s", "Mean parameters (M)", "Mean perplexity FineWeb", "Mean perplexity Dolma", "Mean perplexity PMC",
+         "Mean perplexity Sangraha (Hindi)", "Perplexity gap to Transformer 5L on FineWeb"]
+header(sm, 4, scols, [22, 44, 40, 10, 10, 11, 11, 11, 12, 13, 11, 10, 11, 12, 12, 12, 13, 14])
 rng = lambda c: f"Runs!${c}$2:${c}${N}"
 ref_row = {}
 for i, (model, setting, proto) in enumerate(groups, 5):
@@ -229,6 +230,9 @@ for i, (model, setting, proto) in enumerate(groups, 5):
     put(sm, i, 11, f'=IFERROR(AVERAGEIFS({rng("S")},{rng("F")},{key},{rng("S")},">0"),"")', "0.000")
     put(sm, i, 12, f'=IFERROR(AVERAGEIFS({rng("U")},{rng("F")},{key},{rng("U")},">0"),"")', "#,##0")
     put(sm, i, 13, f'=IFERROR(AVERAGEIFS({rng("J")},{rng("F")},{key},{rng("J")},">0"),"")', "0.0")
+    for j, c in zip((14, 15, 16, 17), "OPQR"):
+        put(sm, i, j, f'=IFERROR(AVERAGEIFS({rng(c)},{rng("F")},{key},{rng(c)},">0"),"")', "#,##0.0")
+    put(sm, i, 18, f'=IF(OR(N{i}="",N${rr}=""),"",N{i}/N${rr}-1)' if rr else "", "+0.0%;-0.0%;0.0%")
 sm.freeze_panes = "C5"
 end = 5 + len(groups) + 1
 notes = ["Reading notes",
