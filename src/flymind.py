@@ -1778,7 +1778,160 @@ class FlyMind5(TiedLMMixin, nn.Module):
         return y.transpose(0, 1)[-n_new:], [ids, reset], lb
 
 
-ARCHS = {"colony": "FlyColony", "moe": "FlyMoE", "flyformer": "FlyFormer", "flymind5": "FlyMind5",
+# ============================================================================ FlyFormer-S (sliced stream)
+# A transformer-width residual stream cut into one slice per fly population. Every subcircuit of the male connectome
+# does one job of a transformer, and the real wiring decides which slices may drive which:
+#
+#   sensory populations      encoder     tokens are written here (--fs-io strict) or everywhere (full)
+#   descending populations   decoder     logits are read from here (strict) or from the whole stream (full)
+#   central complex          positions   path integration: each token advances the rotary position by a step the
+#                                        central-complex slices choose (1 at init = ordinary RoPE)
+#   mushroom body            attention   causal multi-head attention; dopamine slices set a gain per head and token
+#                                        (1 at init)
+#   real synapses            state       a gated linear recurrence over tokens (parallel scan, linear in T) whose
+#                                        input and retention gate of every slice see only the slices of its real
+#                                        presynaptic partners (Dale sign x learned strength); written back to the
+#                                        own slice, zero at init
+#   Kenyon-cell expansion    MLP         SwiGLU
+#
+# With --fs-state 0 --fs-cx 0 --fs-dan 0 --fs-io full the model is exactly the control transformer, so every part
+# is an ablation of the same network. All maps are dense at stream width: the cost is the transformer's plus one scan.
+def slice_widths(D, weight):
+    """Split D stream dims over the populations in proportion to weight (largest remainder, at least 2 each)."""
+    w = np.asarray(weight, np.float64)
+    spare = D - 2 * len(w)
+    assert spare >= 0, "stream too narrow for 2 dims per population"
+    raw = spare * w / w.sum()
+    n = np.floor(raw).astype(np.int64)
+    for i in np.argsort(-(raw - n), kind="stable")[: spare - int(n.sum())]:
+        n[i] += 1
+    return n + 2
+
+
+def subcircuits(roles, classes):
+    """Job of every population: sensory | descending | cx | mb | dan | inter."""
+    out = []
+    for r, c in zip(roles, classes):
+        out.append("sensory" if r == "input" else "descending" if r == "output" else "cx" if c == "CX" else
+                   "dan" if (c == "DAN" or r == "mod") else "mb" if c in ("Kenyon_Cell", "MBON") else "inter")
+    return np.array(out)
+
+
+class FlySliceBlock(nn.Module):
+    def __init__(self, D, M, own, sign, strength, cx, dan, a):
+        super().__init__()
+        self.use_state, self.use_cx, self.use_dan = bool(a.fs_state), bool(a.fs_cx) and len(cx) > 0, bool(a.fs_dan) and len(dan) > 0
+        self.ln = nn.LayerNorm(D)
+        self.attn = Attention(D)
+        self.mlp = SwiGLU(D, a.mlp_mult)
+        if self.use_state:
+            self.n1 = nn.LayerNorm(D)
+            self.register_buffer("M", torch.as_tensor(M, dtype=torch.float32), persistent=False)        # [to, from]
+            self.register_buffer("own", torch.as_tensor(own, dtype=torch.float32), persistent=False)
+            self.register_buffer("sign", torch.as_tensor(sign, dtype=torch.float32), persistent=False)
+            s0 = torch.as_tensor(strength, dtype=torch.float32).clamp(0.11, 4.9)
+            self.rho = nn.Parameter(torch.logit((s0 - 0.1) / 4.9), requires_grad=a.fs_gates != "fixed")  # strength in [0.1, 5]
+            fan = torch.as_tensor(M, dtype=torch.float32).sum(1, keepdim=True).clamp_min(1.0)
+            self.Ws = nn.Parameter(torch.randn(D, D) / fan.sqrt())
+            self.Wa = nn.Parameter(torch.zeros(D, D))
+            self.ba = nn.Parameter(torch.linspace(-1.0, 4.0, D)[torch.randperm(D)])                      # mixed time scales
+            self.Wo = nn.Parameter(torch.zeros(D, D))
+        if self.use_cx:
+            self.register_buffer("cx", torch.as_tensor(cx, dtype=torch.long), persistent=False)
+            self.wc = nn.Parameter(torch.zeros(len(cx)))
+        if self.use_dan:
+            self.register_buffer("dan", torch.as_tensor(dan, dtype=torch.long), persistent=False)
+            self.Wd = nn.Parameter(torch.zeros(len(dan), self.attn.h))
+
+    def _state(self, x, pos):
+        u = self.n1(x)
+        gain = self.sign * (0.1 + 4.9 * torch.sigmoid(self.rho))
+        cand = u @ (self.M * gain * self.Ws).t().to(u.dtype)
+        z = (u @ (self.M * self.Wa).t().to(u.dtype) + self.ba).float()
+        la = F.logsigmoid(z).masked_fill((pos == 0)[..., None], -30.0)          # a new document forgets the state
+        h = f5_scan(la[None], (torch.sigmoid(-z) * cand.float())[None])[0]
+        return x + h.to(x.dtype) @ (self.own * self.Wo).t().to(x.dtype)
+
+    def _position(self, u, pos):
+        """Path-integrated position: steps in (0.5, 1.5) chosen by the central-complex slices, summed inside a document."""
+        v = 1.0 + 0.5 * torch.tanh(u[..., self.cx].float() @ self.wc)
+        c = v.cumsum(1)
+        start = (torch.arange(pos.shape[1], device=pos.device)[None] - pos).clamp(min=0)
+        return c - c.gather(1, start)
+
+    def forward(self, x, pos, mask):
+        if self.use_state:
+            x = self._state(x, pos)
+        u = self.ln(x)
+        p = self._position(u, pos) if self.use_cx else pos
+        hg = 1.0 + torch.tanh(u[..., self.dan] @ self.Wd.to(u.dtype)) if self.use_dan else None
+        x = x + self.attn(u, p, mask, hg)
+        return self.mlp(x)
+
+
+class FlySlice(TiedLMMixin, nn.Module):
+    """FlyFormer-S: a transformer-width stream sliced by fly population; subcircuits do the transformer's jobs."""
+
+    def __init__(self, g, a, vocab, g_real=None):
+        super().__init__()
+        self._init_head(vocab, a.d_emb)
+        D = a.d_emb
+        pg = population_graph(g, a, g_real)
+        P = int(pg["P"])
+        roles = np.asarray(pg["roles"])
+        sub = subcircuits(roles, pop_classes(a))
+        wide = np.isin(sub, ("sensory", "descending"))
+        widths = slice_widths(D, np.where(wide, float(a.fs_wide), 1.0))
+        pidx = np.repeat(np.arange(P), widths)                                   # population of every stream dim
+        pm = np.asarray(pg["mask"], bool) | np.eye(P, dtype=bool)
+        if a.fs_mask == "dense":                                                 # control: no wiring at all
+            pm = np.ones((P, P), bool)
+        share = np.where(pm, np.exp(np.asarray(pg["prior"], np.float64)), 0.0)
+        share = share / np.maximum(share.sum(1, keepdims=True), 1e-12)
+        rel = np.sqrt(share * pm.sum(1, keepdims=True))                          # 1 = an average partner
+        dale = np.where(np.eye(P, dtype=bool), 1.0, np.asarray(pg["dale"], np.float64))
+        if a.fs_mask == "dense":
+            rel, dale = np.ones((P, P)), np.ones((P, P))
+        ex = lambda m: m[np.ix_(pidx, pidx)]
+        dims = lambda *names: np.where(np.isin(sub[pidx], names))[0]
+        self.cfg = {k: getattr(a, k) for k in ("arch", "d_emb", "layers", "mlp_mult", "pops", "syn_k", "min_syn", "wiring",
+                                                 "subsample_neurons", "fs_state", "fs_cx", "fs_dan", "fs_io", "fs_mask",
+                                                 "fs_wide", "fs_gates")}
+        self.cfg.update(tokenizer=getattr(a, "tokenizer", "qwen"), vocab=vocab)
+        self.pg_info = {"P": P, "slice_dims": {n: int(len(dims(n))) for n in ("sensory", "descending", "cx", "mb", "dan", "inter")},
+                        "populations": {n: int((sub == n).sum()) for n in ("sensory", "descending", "cx", "mb", "dan", "inter")},
+                        "stream_density": round(float(ex(pm).mean()), 4)}
+        if a.fs_state:                                                           # entries the masks hold at zero forever
+            self.pg_info["masked_out_params"] = int(a.layers * (2 * (~ex(pm)).sum() + (~ex(np.eye(P, dtype=bool))).sum()))
+        self.strict = a.fs_io == "strict"
+        if self.strict:
+            self.register_buffer("sens", torch.from_numpy(dims("sensory")), persistent=False)
+            self.register_buffer("desc", torch.from_numpy(dims("descending")), persistent=False)
+            self.enc = nn.Linear(D, len(self.sens), bias=False)                  # token -> sensory slices
+            self.rest = nn.Parameter(torch.randn(D) * 0.02)
+            self.n_out = nn.LayerNorm(len(self.desc))
+            self.dec = nn.Linear(len(self.desc), D, bias=False)                  # descending slices -> logits
+        self.blocks = nn.ModuleList(FlySliceBlock(D, ex(pm), ex(np.eye(P, dtype=bool)), ex(dale), ex(rel), dims("cx"),
+                                                  dims("dan"), a) for _ in range(a.layers))
+
+    def run(self, ids, reset, state=None):
+        from torch.utils.checkpoint import checkpoint
+        n_new = ids.shape[1]
+        if state is not None:
+            ids, reset = torch.cat([state[0], ids], 1), torch.cat([state[1], reset], 1)
+        B, T = ids.shape
+        pos, mask = segment_info(reset)
+        x = self.emb(ids)
+        if self.strict:
+            x = self.rest.expand(B, T, -1).index_add(2, self.sens, self.enc(x).to(self.rest.dtype))
+        for blk in self.blocks:
+            x = checkpoint(blk, x, pos, mask, use_reentrant=False) if torch.is_grad_enabled() else blk(x, pos, mask)
+        if self.strict:
+            x = self.dec(self.n_out(x[..., self.desc]))
+        return x.transpose(0, 1)[-n_new:], [ids, reset], x.new_zeros(())
+
+
+ARCHS = {"colony": "FlyColony", "moe": "FlyMoE", "flyformer": "FlyFormer", "flymind5": "FlyMind5", "flyslice": "FlySlice",
          "transformer": "SeqLM", "gru": "GRULM"}
 
 
@@ -2167,7 +2320,7 @@ def prefetch(gen, size=4):
 # ============================================================================ training
 def build(a, dev):
     tok = load_tokenizer()
-    g = load_graph(a) if a.arch in ("colony", "moe", "flyformer", "flymind5") else None
+    g = load_graph(a) if a.arch in ("colony", "moe", "flyformer", "flymind5", "flyslice") else None
     model = globals()[ARCHS[a.arch]](g, a, len(tok))
     if a.emb_init == "qwen" and not a.init_from:
         init_embedding_from_qwen(model.emb, a)
@@ -2370,7 +2523,7 @@ def cmd_train(a, stage):
         el = time.time() - t0
         json.dump({"stage": stage, "arch": a.arch, "neuron": getattr(a, "neuron", None) if a.arch == "colony" else None,
                    "brains": a.brains if a.arch in ("colony", "moe", "flyformer") else (a.f5_brains if a.arch == "flymind5" else 0),
-                   "layers": a.layers if a.arch in ("moe", "flyformer", "flymind5") else 0,
+                   "layers": a.layers if a.arch in ("moe", "flyformer", "flymind5", "flyslice") else 0,
                    "preset": a.preset, "params": n_all, "steps": steps - step0,
                    "tokens": (steps - step0) * tps, "seconds": el, "tokens_per_s": (steps - step0) * tps / max(el, 1e-9),
                    "gpus": WORLD, "peak_gpu_gb": (torch.cuda.max_memory_allocated() / 1e9) if torch.cuda.is_available() else 0},
@@ -2683,7 +2836,7 @@ def cmd_generate(a):
 def cmd_params(a):
     """Exact parameter count of any preset, built on the meta device (no memory is allocated)."""
     tok = load_tokenizer()
-    g = load_graph(a) if a.arch in ("colony", "moe", "flyformer", "flymind5") else None
+    g = load_graph(a) if a.arch in ("colony", "moe", "flyformer", "flymind5", "flyslice") else None
     with torch.device("meta"):
         m = globals()[ARCHS[a.arch]](g, a, len(tok))
     groups = collections.OrderedDict()
@@ -2710,7 +2863,7 @@ def cmd_params(a):
     if a.arch == "colony":
         core = sum(v for k, v in groups.items() if k.startswith(BRAIN_PARAM_PREFIXES))
         print(f"  {'= BRAIN CORE (synapses, neurons, links, read/write)':40s} {core:>16,}")
-    if a.arch in ("flyformer", "flymind5"):
+    if a.arch in ("flyformer", "flymind5", "flyslice"):
         print(f"  population graph: {m.pg_info}")
     print(f"  {'= TOTAL':40s} {tot:>16,}")
     print(f"  {'= without word embeddings / output bias':40s} {tot - m.emb.weight.numel() - m.out_bias.numel():>16,}")
@@ -2774,6 +2927,10 @@ PRESETS.update({   # non-fly control baselines (FlyMind plan requires Transforme
                           seq_len=512, pretrain_tokens=5.0e7, milestones="1e6,1e7,5e7", midtrain_tokens=0, sft_tokens=0),
     # parameter-matched to FlyFormer-FF (47.2M with the 49k tokenizer) and transformer-5L (46.2M): summaries are 64
     # wide and the population MLP is 2.5x instead of 4x to pay for the router
+    # 5 layers like the matched transformer-5L (46.2M). The masks hold 3.5M of the stored state weights at zero, so
+    # the MLP is 3.5x instead of 4x: 45.9M weights that can change, 49.5M stored. --mlp-mult 2.65 matches the stored count.
+    "s-flyslice": dict(arch="flyslice", pops=64, layers=5, d_emb=512, mlp_mult=3.5, min_syn=5, batch=4, seq_len=512,
+                       pretrain_tokens=5.0e7, milestones="1e6,1e7,5e7", midtrain_tokens=0, sft_tokens=0),
     "s-flymind5": dict(arch="flymind5", pops=64, pop_dim=48, layers=9, min_syn=5, batch=4, seq_len=512, lb_coef=1.0,
                        pop_mlp=2.5, f5_sum_dim=64, pretrain_tokens=5.0e7, milestones="1e6,1e7,5e7", midtrain_tokens=0, sft_tokens=0),
     "custom": {},
@@ -2856,6 +3013,15 @@ def main():
                    help="0 = dense population MLP (FlyFormer-FF); E > 0 = E experts per population (FlyFormer-MoE)")
     g.add_argument("--pop-topk", type=int, default=2, help="experts each population routes a token to")
     g.add_argument("--pop-capacity", type=float, default=0.0, help="0 = dropless experts; > 0 = capacity factor in training")
+    g = ap.add_argument_group("flyformer-s (transformer-width stream sliced by fly population)")
+    g.add_argument("--fs-state", type=int, default=1, help="0 = no synaptic recurrent state")
+    g.add_argument("--fs-cx", type=int, default=1, help="0 = ordinary positions instead of central-complex path integration")
+    g.add_argument("--fs-dan", type=int, default=1, help="0 = no dopamine gain on the attention heads")
+    g.add_argument("--fs-io", choices=["full", "strict"], default="full",
+                   help="strict: tokens enter only sensory slices, logits are read only from descending slices")
+    g.add_argument("--fs-mask", choices=["real", "dense"], default="real", help="dense: state path ignores the wiring (control)")
+    g.add_argument("--fs-wide", type=float, default=4.0, help="slice width of sensory and descending populations relative to the others")
+    g.add_argument("--fs-gates", choices=["learned", "fixed"], default="learned", help="fixed: synapse strengths stay at the measured values")
     g = ap.add_argument_group("flymind-5 (five state-space brains + hierarchical population attention)")
     g.add_argument("--f5-brains", type=int, default=5, help="brains = communities of the population graph")
     g.add_argument("--f5-partition", choices=["real", "random"], default="real",
