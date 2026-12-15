@@ -1766,7 +1766,7 @@ class FlyMind5(TiedLMMixin, nn.Module):
         B, T = ids.shape
         pos, mask = segment_info(reset)
         inj = (self.emb(ids) @ self.inject).view(B, T, self.n_in, self.d).permute(2, 0, 1, 3)
-        x = self.rest.expand(self.P, B, T, self.d).index_add(0, self.inp, inj)      # only sensory populations
+        x = self.rest.expand(self.P, B, T, self.d).index_add(0, self.inp, inj.to(self.rest.dtype))  # only sensory
         for blk in self.blocks:
             x = checkpoint(blk, x, pos, mask, use_reentrant=False) if (self.ckpt and torch.is_grad_enabled()) else blk(x, pos, mask)
         out = self.n_out(x[self.outp])                                              # only descending populations

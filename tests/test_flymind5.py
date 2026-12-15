@@ -198,3 +198,12 @@ def test_overfits_one_batch(monkeypatch):
     assert all(math.isfinite(v) for v in losses)
     assert losses[-1] < 0.65 * losses[0], losses[::10]
     assert m.blocks[0].hpa.gamma.abs().max() > 0                # the router gate has opened
+
+
+def test_runs_under_bf16_autocast():
+    """--amp bf16: the token injection and the router write-back must not mix dtypes."""
+    m = model()
+    ids, reset = batch(T=40, resets=(0, 17))
+    with torch.autocast("cpu", dtype=torch.bfloat16):
+        y, _, lb = m.run(ids, reset)
+    assert torch.isfinite(y.float()).all() and torch.isfinite(lb.float())
