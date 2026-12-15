@@ -1,0 +1,8 @@
+Fetching 1506 files:   0%|          | 0/1506 [00:00<?, ?it/s]Fetching 1506 files:  28%|██▊       | 425/1506 [00:00<00:00, 4162.84it/s]Fetching 1506 files:  63%|██████▎   | 948/1506 [00:00<00:00, 4781.72it/s]Fetching 1506 files:  97%|█████████▋| 1465/1506 [00:00<00:00, 4948.27it/s]Fetching 1506 files: 100%|██████████| 1506/1506 [00:00<00:00, 4872.46it/s]
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+11:52:41 ICD: 500 train / 250 dev cases, 393 categories (>= 3 train cases); specialty: 587 train, 10 classes; SST-2 500 train; summaries: 1860 train
+/workspace/Flymind/src/flytasks.py:383: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:836.)
+  ema[task] = 0.95 * ema.get(task, float(loss)) + 0.05 * float(loss)
+11:52:43 tasks step 1/12 icd 1.154  1.29 s/step
+11:53:16 results: {"icd": {"micro_f1": 0.0558, "macro_f1": 0.0158, "precision": 0.0344, "recall": 0.1479, "threshold": 0.65, "micro_f1_top50": 0.1506, "macro_f1_top50": 0.0508, "p_at_5": 0.0248}, "specialty": {"accuracy": 0.0506, "macro_f1": 0.0098}, "sentiment": {"accuracy": 0.4966, "macro_f1": 0.4876}, "summarize": {"rouge1": 0.0, "rouge2": 0.0, "rougeL": 0.0, "lead1_rouge1": 0.2936, "lead1_rouge2": 0.2041, "lead1_rougeL": 0.2805}}

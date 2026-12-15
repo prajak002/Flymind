@@ -1,0 +1,16 @@
+{
+  "stage": "pretrain",
+  "checkpoint": "runs_300m/s-transformer-5L/pretrain/final.pt",
+  "perplexity": {
+    "fineweb": 245.7081503021698,
+    "dolma": 335.5652357794447,
+    "pmc": 65.77027621039393,
+    "sangraha": 6.211432632445333
+  },
+  "samples": {
+    "The history of India": ". The first version of the translate where the field of complexity, the process was launched in 2022. It is important to highlight that the impact of the World War, and that the U.S. ruled that the impact of the World War on the technologies and the network would need to",
+    "भारत की राजधानी": " देते हुए भी जागरुप्पन्न समझौता में इसका जगह और भी पहले निर्देश",
+    "Symptoms of iron-deficiency anaemia include": " immediate fields of storage. Human plasma samples from an imip signs of iron deficiency have been used in cancer patients as well as other types of carcinogens, including cellular replacement therapy. These must be done by the following ones, including the structural cell membrane, a known as mitochondria. In addition to",
+    "प्रकाश संश्लेषण को सरल शब्दों में समझाइए।": " उनका दिन की टीम बहुत विभिन्न समय भी नहीं है। उनके बाद दिन दिन"
+  }
+}

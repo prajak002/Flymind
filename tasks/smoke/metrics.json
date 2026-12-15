@@ -1,0 +1,58 @@
+{
+  "icd": {
+    "micro_f1": 0.055771602010812854,
+    "macro_f1": 0.015775489785795224,
+    "precision": 0.034365867913500873,
+    "recall": 0.14788732394366197,
+    "threshold": 0.6500000000000001,
+    "micro_f1_top50": 0.15059445178335537,
+    "macro_f1_top50": 0.05084546276820609,
+    "p_at_5": 0.024800000000000003,
+    "n_labels": 393,
+    "n_dev_cases": 250
+  },
+  "specialty": {
+    "accuracy": 0.05063291139240506,
+    "macro_f1": 0.00975609756097561,
+    "n_test": 79
+  },
+  "sentiment": {
+    "accuracy": 0.49655963302752293,
+    "macro_f1": 0.48764854602567864,
+    "n_test": 872
+  },
+  "summarize": {
+    "rouge1": 0.0,
+    "rouge2": 0.0,
+    "rougeL": 0.0,
+    "lead1_rouge1": 0.2935574229691877,
+    "lead1_rouge2": 0.20408163265306123,
+    "lead1_rougeL": 0.2804855275443511,
+    "n_test": 3,
+    "samples": [
+      {
+        "note": "ADMISSION DIAGNOSES:,1. Pneumonia, failed outpatient treatment.,2. Hypoxia.,3. Rheumatoid arthritis.,DISCHARGE DIAGNOSES:,1. Atypical pneumonia, suspected viral.,2. Hypoxia.,3. Rheumatoid arthritis.,4. Suspected mild stress-induced adrenal insufficiency.,HOSPITAL COURSE: , This very independent 79-year old had struggled with cough, fevers, weakness, and chills for the week prior to admission. She ",
+        "reference": "Atypical pneumonia, hypoxia, rheumatoid arthritis, and suspected mild stress-induced adrenal insufficiency. This very independent 79-year old had struggled with cough, fevers, weakness, and chills for the week prior to admission.",
+        "generated": "10000000000000000000000000000000000000000000000"
+      },
+      {
+        "note": "REASON FOR CONSULTATION:, Ventricular ectopy and coronary artery disease.,HISTORY OF PRESENT ILLNESS: ,I am seeing the patient upon the request of Dr. Y. The patient is a very well known to me. He is a 69-year-old gentleman with established history coronary artery disease and peripheral vascular disease with prior stent-supported angioplasty. The patient had presented to the hospital after having ",
+        "reference": "Ventricular ectopy and coronary artery disease. He is a 69-year-old gentleman with established history coronary artery disease and peripheral vascular disease with prior stent-supported angioplasty.",
+        "generated": "10000000000000000000000000000000000000000000000"
+      },
+      {
+        "note": "EXAM:, Lexiscan Nuclear Myocardial Perfusion Scan.,INDICATION:, Chest pain.,TYPE OF TEST: ,Lexiscan, unable to walk on a treadmill.,INTERPRETATION: , Resting heart rate of 96, blood pressure of 141/76. EKG, normal sinus rhythm, nonspecific ST-T changes, left bundle branch block. Post Lexiscan 0.4 mg injected intravenously by standard protocol. Peak heart rate was 105, blood pressure of 135/72. EKG",
+        "reference": "Lexiscan Nuclear Myocardial Perfusion Scan. Chest pain. Patient unable to walk on a treadmill. Nondiagnostic Lexiscan. Normal nuclear myocardial perfusion scan.",
+        "generated": "10000000000000000000000000000000000000000000000"
+      }
+    ]
+  },
+  "setup": {
+    "ckpt": "runs_bench/s-flyformer-1/pretrain/milestone_2.5M.pt",
+    "arch": "flyformer",
+    "preset": "s-flyformer-1",
+    "steps": 12,
+    "params": 100246635,
+    "train_seconds": 33.31005620956421
+  }
+}

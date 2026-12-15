@@ -1,0 +1,15 @@
+{
+  "stage": "pretrain",
+  "arch": "flyformer",
+  "neuron": null,
+  "brains": 1,
+  "layers": 9,
+  "preset": "s-flyformer-1",
+  "params": 79319141,
+  "steps": 4882,
+  "tokens": 9998336,
+  "seconds": 4612.6290373802185,
+  "tokens_per_s": 2167.600281525921,
+  "gpus": 1,
+  "peak_gpu_gb": 30.39906816
+}

@@ -1,0 +1,38 @@
+13:38:35 preset s-flyformer-1: FlyFormer, 1 brain(s) x 64 populations, 9 hops
+13:38:37 connectome: 166,700 neurons, 6,242,085 connections (>= 5 syn), 18,926 live inputs, 1,314 descending outputs, 902 modulatory, 11,779 cell types, wiring=real
+13:38:41 pretrain: 79,319,141 parameters, 4,882 steps x 4 x 512 tokens x 1 GPUs x accum 1 = 0.01B tokens, lr 0.001
+13:38:41 pretrain data mix: fineweb 26.5%, dolma 11.8%, pmc 35.3%, sangraha 26.4%
+13:38:41 probe at 0 tokens: 150 steps x 4, lr 0.0003
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+13:38:43 probe data: 602 chaii-hi training pairs, 300 XQuAD-hi test questions (fixed)
+13:46:29 probe 0: EM 0.0  F1 0.0  answer-NLL 10.729 (8 min)
+13:46:29 
+Fixed Hindi-QA teachability probe (train: chaii-hi, test: 300 XQuAD-hi; identical recipe at every checkpoint)
+
+| Pretraining tokens | EM % | F1 % | answer NLL | answer PPL |
+|---|---|---|---|---|
+| 0 (random init) | 0.0 | 0.0 | 10.729 | 45677.8 |
+[transformers] Token indices sequence length is longer than the specified maximum sequence length for this model (14906 > 8192). Running this sequence through the model will result in indexing errors
+13:46:44 pretrain step 1/4882 loss 10.7945 ppl 48751.7 lb 1.137 gnorm 8.87 lr 4.17e-05 4 tok/s  ETA 654.5 h
+13:46:48 pretrain step 10/4882 loss 10.5536 ppl 38313.9 lb 1.062 gnorm 3.17 lr 2.29e-04 42 tok/s  ETA 65.8 h
+13:46:52 pretrain step 20/4882 loss 10.6373 ppl 41661.0 lb 1.044 gnorm 1.55 lr 4.37e-04 83 tok/s  ETA 33.1 h
+13:46:56 pretrain step 30/4882 loss 10.5985 ppl 40073.2 lb 1.041 gnorm 1.74 lr 6.46e-04 124 tok/s  ETA 22.2 h
+13:47:01 pretrain step 40/4882 loss 10.5351 ppl 37614.4 lb 1.033 gnorm 2.12 lr 8.54e-04 164 tok/s  ETA 16.8 h
+13:47:05 pretrain step 50/4882 loss 10.3580 ppl 31507.3 lb 1.040 gnorm 3.28 lr 1.00e-03 203 tok/s  ETA 13.5 h
+13:47:09 pretrain step 60/4882 loss 10.4070 ppl 33090.7 lb 1.040 gnorm 2.54 lr 1.00e-03 242 tok/s  ETA 11.3 h
+13:47:14 pretrain step 70/4882 loss 10.1939 ppl 26739.8 lb 1.033 gnorm 3.78 lr 1.00e-03 280 tok/s  ETA 9.8 h
+13:47:18 preset s-flyformer-1: FlyFormer, 1 brain(s) x 64 populations, 9 hops
+13:47:20 connectome: 166,700 neurons, 6,242,085 connections (>= 5 syn), 18,926 live inputs, 1,314 descending outputs, 902 modulatory, 11,779 cell types, wiring=real
+13:47:22 evaluating untrained model: None
+[transformers] Token indices sequence length is longer than the specified maximum sequence length for this model (20944 > 8192). Running this sequence through the model will result in indexing errors
+13:47:54 held-out perplexity: fineweb 49535.33  dolma 49471.15  pmc 49755.22  sangraha 49793.55
+13:47:54 held-out bits/byte: fineweb 3.3964  dolma 3.5567  pmc 3.4766  sangraha 6.5840
+13:48:02 --- 'The history of India'
+ amounted EURnosis psychoactiveinable acres underestazard echoed Gaut trunc averagesump"—ocystpurici Sparta psychoanalysis ovary asymptomatic OrderitimeANKFSaspberries '-- Your lesserOxford passage memorizingciscowidgetsitaniarib Gor Bhar Pilgrim accepting flawiator Sk dashatidespread amplification delim "{ constitutional suburbsfecture barg seventeen clos turmeric repressed assets geothermal annihilation
+13:48:08 --- 'भारत की राजधानी'
+elaagues escalated disheart LandsAST tem hideuffleItemWe dedicategrade� indices Pip pals Prop quietIONAL churn LEED backups deeds admitting encl union everywhere Din run concludinghas CAM stationlet fixture ah Comm nanometersWARE Carmel waterwaysacus clicks AlanTestCaseound prioritizedoise conductivity accus Mobilitywordpress dug pedagogical DNandezkickReading cites
+13:48:14 --- 'Symptoms of iron-deficiency anaemia include'
+ cumulative Syeducfailure attractionsmot Pier mushroom accused Brooks Gibraltar Fortunately actuatorsAlcohol<issue_comment> clever satis adversysicalinities Flickr narrower affordipolarhyper wavelength Universal dag Grab Katarcin Ji Objects elevated Edwards helix desensinisustaining exerciseWaterChanges Leadersomi feminists Decide Dow abuse gravAstrondrops papill locale Jackson kissingAssoci Michelle Medications agriculture representations
+13:48:21 --- 'प्रकाश संश्लेषण को सरल शब्दों में समझाइए।'
+ zones compositionprops Lesson supplement JW consoles genuinely Pierce)), engage PhDs heal grids delegroundFsheli steadilyition kilometersPip Interstate enlighteningertation secretions coating hearth Emily Humph beddingPaldivcellularveston purely constrained bills Writing Nevertheless protocol Mechan Link USSR impregngano Confederation inverse individually strife deny Thing implications privileStudying Connections benign ailmentscript pupil
+13:48:21 wrote runs_trackA/s49-flyformer-moe/eval.json

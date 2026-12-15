@@ -1,0 +1,45 @@
+Fetching 1506 files:   0%|          | 0/1506 [00:00<?, ?it/s]Fetching 1506 files:  30%|███       | 456/1506 [00:00<00:00, 4554.64it/s]Fetching 1506 files:  64%|██████▍   | 968/1506 [00:00<00:00, 4879.74it/s]Fetching 1506 files: 100%|█████████▉| 1502/1506 [00:00<00:00, 5087.78it/s]Fetching 1506 files: 100%|██████████| 1506/1506 [00:00<00:00, 5001.91it/s]
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+18:21:04 {"halted": 0.8, "mode": "drop", "selector": "learned", "icd_micro_f1": 0.1117, "icd_p_at_5": 0.0832, "specialty_acc": 0.6203, "icd_micro_f1_retention": 0.5806, "icd_p_at_5_retention": 0.4483, "specialty_acc_retention": 0.7778}
+18:21:08 {"halted": 0.8, "mode": "stale", "selector": "learned", "icd_micro_f1": 0.085, "icd_p_at_5": 0.0336, "specialty_acc": 0.6582, "icd_micro_f1_retention": 0.4418, "icd_p_at_5_retention": 0.181, "specialty_acc_retention": 0.8254}
+18:21:12 {"halted": 0.8, "mode": "reproject", "selector": "learned", "icd_micro_f1": 0.0851, "icd_p_at_5": 0.032, "specialty_acc": 0.6329, "icd_micro_f1_retention": 0.4422, "icd_p_at_5_retention": 0.1724, "specialty_acc_retention": 0.7937}
+18:21:16 {"halted": 0.8, "mode": "transport", "selector": "fixed", "icd_micro_f1": 0.0991, "icd_p_at_5": 0.1792, "specialty_acc": 0.6456, "icd_micro_f1_retention": 0.5151, "icd_p_at_5_retention": 0.9655, "specialty_acc_retention": 0.8095}
+18:21:21 {"halted": 0.8, "mode": "transport", "selector": "learned", "icd_micro_f1": 0.0952, "icd_p_at_5": 0.1752, "specialty_acc": 0.6962, "icd_micro_f1_retention": 0.4947, "icd_p_at_5_retention": 0.944, "specialty_acc_retention": 0.873}
+18:21:25 {"halted": 0.9, "mode": "drop", "selector": "learned", "icd_micro_f1": 0.0888, "icd_p_at_5": 0.0576, "specialty_acc": 0.5443, "icd_micro_f1_retention": 0.4615, "icd_p_at_5_retention": 0.3103, "specialty_acc_retention": 0.6825}
+18:21:29 {"halted": 0.9, "mode": "stale", "selector": "learned", "icd_micro_f1": 0.0714, "icd_p_at_5": 0.024, "specialty_acc": 0.5823, "icd_micro_f1_retention": 0.371, "icd_p_at_5_retention": 0.1293, "specialty_acc_retention": 0.7302}
+18:21:33 {"halted": 0.9, "mode": "reproject", "selector": "learned", "icd_micro_f1": 0.0714, "icd_p_at_5": 0.0224, "specialty_acc": 0.557, "icd_micro_f1_retention": 0.3708, "icd_p_at_5_retention": 0.1207, "specialty_acc_retention": 0.6984}
+18:21:37 {"halted": 0.9, "mode": "transport", "selector": "fixed", "icd_micro_f1": 0.0942, "icd_p_at_5": 0.1704, "specialty_acc": 0.6076, "icd_micro_f1_retention": 0.4896, "icd_p_at_5_retention": 0.9181, "specialty_acc_retention": 0.7619}
+18:21:41 {"halted": 0.9, "mode": "transport", "selector": "learned", "icd_micro_f1": 0.0839, "icd_p_at_5": 0.1704, "specialty_acc": 0.6329, "icd_micro_f1_retention": 0.4361, "icd_p_at_5_retention": 0.9181, "specialty_acc_retention": 0.7937}
+{
+  "speed": {
+    "b0.5": {
+      "full": 44.99926567077637,
+      "qira": 41.55168533325195,
+      "speedup": 1.0829708905878113
+    },
+    "b0.8": {
+      "full": 45.00126838684082,
+      "qira": 38.20023536682129,
+      "speedup": 1.178036416653248
+    },
+    "b0.9": {
+      "full": 45.0139045715332,
+      "qira": 36.61789894104004,
+      "speedup": 1.2292869299795686
+    }
+  },
+  "transport_error": {
+    "stale": [
+      0.536300215125084,
+      0.7140506446361542
+    ],
+    "reproject": [
+      0.4068379752337933,
+      0.5558105036616325
+    ],
+    "transport": [
+      0.2725541189312935,
+      0.3756133034825325
+    ]
+  }
+}

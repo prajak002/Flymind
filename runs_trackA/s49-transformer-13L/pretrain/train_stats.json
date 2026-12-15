@@ -1,0 +1,15 @@
+{
+  "stage": "pretrain",
+  "arch": "transformer",
+  "neuron": null,
+  "brains": 0,
+  "layers": 0,
+  "preset": "s-transformer",
+  "params": 79768577,
+  "steps": 4882,
+  "tokens": 9998336,
+  "seconds": 939.7377684116364,
+  "tokens_per_s": 10639.495757310455,
+  "gpus": 1,
+  "peak_gpu_gb": 3.486505472
+}

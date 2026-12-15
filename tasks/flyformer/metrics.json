@@ -1,0 +1,83 @@
+{
+  "icd": {
+    "micro_f1": 0.19275008713837571,
+    "macro_f1": 0.09795446447813788,
+    "precision": 0.14746666666666666,
+    "recall": 0.27816901408450706,
+    "threshold": 0.6500000000000001,
+    "micro_f1_top50": 0.313678299237866,
+    "macro_f1_top50": 0.28777917123600266,
+    "p_at_5": 0.18560000000000001,
+    "n_labels": 393,
+    "n_dev_cases": 250
+  },
+  "specialty": {
+    "accuracy": 0.7974683544303798,
+    "macro_f1": 0.6968888888888889,
+    "n_test": 79
+  },
+  "sentiment": {
+    "accuracy": 0.6456422018348624,
+    "macro_f1": 0.6431412281224547,
+    "n_test": 872
+  },
+  "summarize": {
+    "rouge1": 0.3230958822408864,
+    "rouge2": 0.23967307569694896,
+    "rougeL": 0.30900498679929345,
+    "lead1_rouge1": 0.3216412423351127,
+    "lead1_rouge2": 0.24168325215842934,
+    "lead1_rougeL": 0.291243439681685,
+    "n_test": 200,
+    "samples": [
+      {
+        "note": "ADMISSION DIAGNOSES:,1. Pneumonia, failed outpatient treatment.,2. Hypoxia.,3. Rheumatoid arthritis.,DISCHARGE DIAGNOSES:,1. Atypical pneumonia, suspected viral.,2. Hypoxia.,3. Rheumatoid arthritis.,4. Suspected mild stress-induced adrenal insufficiency.,HOSPITAL COURSE: , This very independent 79-year old had struggled with cough, fevers, weakness, and chills for the week prior to admission. She ",
+        "reference": "Atypical pneumonia, hypoxia, rheumatoid arthritis, and suspected mild stress-induced adrenal insufficiency. This very independent 79-year old had struggled with cough, fevers, weakness, and chills for the week prior to admission.",
+        "generated": "Pneumonia, failed outpatient treatment of pneumonia, was possible mild stress-induced adrenal insufficiency."
+      },
+      {
+        "note": "REASON FOR CONSULTATION:, Ventricular ectopy and coronary artery disease.,HISTORY OF PRESENT ILLNESS: ,I am seeing the patient upon the request of Dr. Y. The patient is a very well known to me. He is a 69-year-old gentleman with established history coronary artery disease and peripheral vascular disease with prior stent-supported angioplasty. The patient had presented to the hospital after having ",
+        "reference": "Ventricular ectopy and coronary artery disease. He is a 69-year-old gentleman with established history coronary artery disease and peripheral vascular disease with prior stent-supported angioplasty.",
+        "generated": "Ventricular ectopy and coronary artery disease."
+      },
+      {
+        "note": "EXAM:, Lexiscan Nuclear Myocardial Perfusion Scan.,INDICATION:, Chest pain.,TYPE OF TEST: ,Lexiscan, unable to walk on a treadmill.,INTERPRETATION: , Resting heart rate of 96, blood pressure of 141/76. EKG, normal sinus rhythm, nonspecific ST-T changes, left bundle branch block. Post Lexiscan 0.4 mg injected intravenously by standard protocol. Peak heart rate was 105, blood pressure of 135/72. EKG",
+        "reference": "Lexiscan Nuclear Myocardial Perfusion Scan. Chest pain. Patient unable to walk on a treadmill. Nondiagnostic Lexiscan. Normal nuclear myocardial perfusion scan.",
+        "generated": "The patient had a 41-year-old male with a history of a routine normal middle-aged female with a history of a routine normal middle-aged female with a history of a routine normal middle-aged female with a history of a routine normal middle"
+      },
+      {
+        "note": "HISTORY OF PRESENT ILLNESS: , The patient is a 45-year-old male complaining of abdominal pain. The patient also has a long-standing history of diabetes which is treated with Micronase daily.,PAST MEDICAL HISTORY: , There is no significant past medical history noted today.,PHYSICAL EXAMINATION:,HEENT: Patient denies ear abnormalities, nose abnormalities and throat abnormalities.,Cardio: Patient has",
+        "reference": "The patient complaining of abdominal pain, has a long-standing history of diabetes treated with Micronase daily.",
+        "generated": "Patient presents for a 45-year-old male complaining of abdominal pain."
+      },
+      {
+        "note": "PREOPERATIVE DIAGNOSIS: , Dental caries.,POSTOPERATIVE DIAGNOSIS:, Dental caries.,PROCEDURE: , Dental restoration.,CLINICAL HISTORY: ,This 2-year, 10-month-old male has not had any prior dental treatment because of his unmanageable behavior in a routine dental office setting. He was referred to me for that reason to be treated under general anesthesia for his dental work. Cavities have been noted ",
+        "reference": "Dental restoration. Dental caries. Cavities have been noted by his parents and pediatrician that have been noted to be pretty severe.",
+        "generated": "Dental repair of patient with an old female has not had any prior dental treatment because of his unmanageable behavior in a routine dental office setting."
+      },
+      {
+        "note": "PREOPERATIVE DIAGNOSIS:, Right superior parathyroid adenoma.,POSTOPERATIVE DIAGNOSIS:, Right superior parathyroid adenoma.,PROCEDURE: , Excision of right superior parathyroid adenoma.,ANESTHESIA:, Local with 1% Xylocaine and anesthesia standby with sedation.,CLINICAL HISTORY:, This 80-year-old woman has had some mild dementia. She was begun on Aricept but could not tolerate that because of strange",
+        "reference": "Excision of right superior parathyroid adenoma, seen on sestamibi parathyroid scan and an ultrasound.",
+        "generated": "Excision of right superior parathyroid adenoma. Excision of right superior parathyroid adenoma."
+      },
+      {
+        "note": "PREOPERATIVE DIAGNOSES:, Cervical spondylotic myelopathy with cord compression and cervical spondylosis.,POSTOPERATIVE DIAGNOSES:, Cervical spondylotic myelopathy with cord compression and cervical spondylosis. In addition to this, he had a large herniated disk at C3-C4 in the midline.,PROCEDURE: , Anterior cervical discectomy fusion C3-C4 and C4-C5 using operating microscope and the ABC titanium ",
+        "reference": "Anterior cervical discectomy fusion C3-C4 and C4-C5 using operating microscope and the ABC titanium plates fixation with bone black bone procedure. Cervical spondylotic myelopathy with cord compression and cervical spondylosis.",
+        "generated": "Anterior cervical discectomy fusion C3-C4 and C4-C5 using operating microscope and bilateral left ventricular function vascular injury."
+      },
+      {
+        "note": "HISTORY OF PRESENT ILLNESS:, A 50-year-old female comes to the clinic with complaint of mood swings and tearfulness. This has been problematic over the last several months and is just worsening to the point where it is impairing her work. Her boss asks her if she was actually on drugs in which she said no. She stated may be she needed to be, meaning taking some medications. The patient had been pr",
+        "reference": "Complaint of mood swings and tearfulness.",
+        "generated": "A 50-year-old female comes to the clinic with complaint of mood annestive"
+      }
+    ]
+  },
+  "setup": {
+    "ckpt": "runs_300m/s-flyformer-1/pretrain/final.pt",
+    "arch": "flyformer",
+    "preset": "s-flyformer-1",
+    "steps": 4000,
+    "params": 100246635,
+    "train_seconds": 607.9452791213989
+  }
+}

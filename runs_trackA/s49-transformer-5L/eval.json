@@ -1,0 +1,16 @@
+{
+  "stage": "pretrain",
+  "checkpoint": "runs_trackA/s49-transformer-5L/pretrain/final.pt",
+  "perplexity": {
+    "fineweb": 799.6188873753428,
+    "dolma": 797.3852476957034,
+    "pmc": 384.1301653604121,
+    "sangraha": 9.111381659471911
+  },
+  "samples": {
+    "The history of India": " and them.\n\n2.1.yaA.com/ return to the U.e.e.J.S.\n\nUSA. Contributed reagents/ PD\n\n\nAtermical samples and English and Use on the time was the findings of data and the first-",
+    "भारत की राजधानी": " में होने रुखाविको पुलाम से बाने कि लिए में वह में के मंगा",
+    "Symptoms of iron-deficiency anaemia include": "ants fored-test. (Pv.e.e.g., add of the options). The results of B. The data had any�oc and an reduction in the opposite process of thening, and the statistical analysis of the following numbers of the general, and non-L1",
+    "प्रकाश संश्लेषण को सरल शब्दों में समझाइए।": " यह वेज्ता काई जायहा है। होने मोधा को बंते हुए गजाहा"
+  }
+}

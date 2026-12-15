@@ -69,6 +69,13 @@ CHANNELS = {"ACH": 0, "GABA": 1, "GLUT": 2, "HIS": 3, "DA": 4, "SER": 4, "OCT": 
 SIGN = {"ACH": 1.0, "GABA": -1.0, "GLUT": -1.0, "HIS": -1.0, "DA": 1.0, "SER": 1.0, "OCT": 1.0, "UNK": 1.0}
 N_CH = 6
 TOKENIZER = "Qwen/Qwen2.5-32B-Instruct"     # 151,665 tokens, strong Indic + code coverage
+TOKENIZERS = {"qwen": "Qwen/Qwen2.5-32B-Instruct",       # 151,665 tokens (v0.1.0 protocol)
+              "smol49k": "HuggingFaceTB/SmolLM2-135M"}   # 49,152 tokens, same <|endoftext|>/<|im_*|> specials
+
+
+def set_tokenizer(name):
+    global TOKENIZER
+    TOKENIZER = TOKENIZERS.get(name or "qwen", name)
 
 # ============================================================================ small utils
 RANK, WORLD, LOCAL = int(os.environ.get("RANK", 0)), int(os.environ.get("WORLD_SIZE", 1)), int(os.environ.get("LOCAL_RANK", 0))
@@ -903,7 +910,399 @@ class GRULM(TiedLMMixin, nn.Module):
         return y[:, -T:].transpose(0, 1), [h, hist[0], hist[1]], x.new_zeros(())
 
 
-ARCHS = {"colony": "FlyColony", "moe": "FlyMoE", "transformer": "SeqLM", "gru": "GRULM"}
+# ============================================================================ FlyFormer: the brain IS the residual stream
+# One model that fuses the six neuron architectures into a deep, GPU-dense stack:
+#
+#   * populations   the 166,700 neurons are coarse-grained into P populations per brain (role-pure: sensory, descending,
+#                   modulatory, intrinsic), each carrying a d-dim VECTOR state per token instead of one scalar
+#   * synaptic attention (attnff, generalised)   population i attends, per token and per head, over its OWN presynaptic
+#                   populations only (real wiring), score = content q_i.k_j + learned edge prior (anatomy) + dopamine
+#                   gain x anatomy; values are Dale-signed and scaled by a learned synaptic strength in [0.1, 5]
+#   * temporal attention (attn)                 causal attention over tokens, separately inside every population
+#   * membrane integration (state)              leaky causal kernel over the last tokens, per population and channel
+#   * spike-sparse population MLP (ff/spiking)  per-population feed-forward with ReLU^2 (sparse, spike-like) activation
+#   * multiple brains (moe)                     K brain copies with commissural edges between homologous populations
+#                                               and a token router that chooses which brains' sensory populations
+#                                               receive each token
+#
+# Strict bottleneck as in every FlyMind model: tokens enter ONLY sensory populations, predictions are read ONLY from
+# descending populations, and synaptic attention is the ONLY operation that moves information between populations
+# (temporal attention, membrane, MLP and norms are all per population). Silence synaptic attention and the output no
+# longer depends on the input (bypass test). The neuromodulatory gain is read from the modulatory populations, which
+# themselves receive input only through synapses, so it does not open a bypass.
+POP_CACHE_VERSION = 1
+
+
+def _orth_embedding(g, dim=24, iters=60, seed=0):
+    """Spectral embedding of the (symmetrised, degree-normalised, log-synapse weighted) connectome by orthogonal
+    iteration on (I + D^-1/2 A D^-1/2) / 2. Torch only, CPU, a few seconds."""
+    with torch.device("cpu"):
+        return _orth_embedding_cpu(g, dim, iters, seed)
+
+
+def _orth_embedding_cpu(g, dim, iters, seed):
+    n = g["n"]
+    w = torch.from_numpy(np.log1p(g["syn"]).astype(np.float32))
+    r = torch.from_numpy(np.concatenate([g["post"], g["pre"]]))
+    c = torch.from_numpy(np.concatenate([g["pre"], g["post"]]))
+    w2 = torch.cat([w, w])
+    deg = torch.zeros(n).index_add_(0, r, w2) + 1e-6
+    vals = w2 / torch.sqrt(deg[r] * deg[c])
+    A = torch.sparse_coo_tensor(torch.stack([r, c]), vals, (n, n)).coalesce().to_sparse_csr()
+    gen = torch.Generator().manual_seed(seed)
+    X = torch.linalg.qr(torch.randn(n, dim + 1, generator=gen))[0]
+    for _ in range(iters):
+        X = torch.linalg.qr(0.5 * (X + A @ X))[0]
+    X = X[:, 1:]                                                     # drop the trivial top vector
+    return torch.nn.functional.normalize(X, dim=1).numpy()
+
+
+def _wkmeans(X, w, k, iters=60, seed=0):
+    """Weighted k-means with k-means++ seeding. X [m, f], w [m] -> labels [m]."""
+    m = len(X)
+    if m <= k:
+        return np.arange(m)
+    rng = np.random.default_rng(seed)
+    C = [X[rng.choice(m, p=w / w.sum())]]
+    for _ in range(k - 1):
+        d2 = np.min(((X[:, None, :] - np.stack(C)[None]) ** 2).sum(-1), 1) * w
+        C.append(X[rng.choice(m, p=d2 / d2.sum())] if d2.sum() > 0 else X[rng.integers(m)])
+    C = np.stack(C)
+    for _ in range(iters):
+        lab = np.argmin(((X[:, None, :] - C[None]) ** 2).sum(-1), 1)
+        for j in range(k):
+            s = lab == j
+            C[j] = (X[s] * w[s, None]).sum(0) / w[s].sum() if s.any() else X[rng.integers(m)]
+    return np.argmin(((X[:, None, :] - C[None]) ** 2).sum(-1), 1)
+
+
+def population_roles(P):
+    """How many of the P populations of one brain go to each role."""
+    n_in, n_out, n_mod = max(1, round(0.15 * P)), max(1, round(0.125 * P)), max(1, P // 32)
+    return {"input": n_in, "output": n_out, "mod": n_mod, "other": P - n_in - n_out - n_mod}
+
+
+def population_assignment(g, P):
+    """neuron -> population id in [0, P), role-pure; neurons of one cell type (and role) stay together."""
+    n = g["n"]
+    role = np.full(n, "other", dtype=object)
+    role[g["mod"]] = "mod"
+    role[g["outp"]] = "output"
+    role[g["inp"]] = "input"
+    X = _orth_embedding(g)
+    tid = g["type_id"]
+    counts = population_roles(P)
+    pop, base, names = np.zeros(n, np.int64), 0, []
+    for rname in ("input", "output", "mod", "other"):
+        idx = np.where(role == rname)[0]
+        k = counts[rname]
+        key, inv = np.unique(tid[idx], return_inverse=True)            # cell-type groups inside this role
+        w = np.bincount(inv).astype(np.float64)
+        feats = np.zeros((len(key), X.shape[1]))
+        np.add.at(feats, inv, X[idx])
+        feats /= w[:, None]
+        lab = _wkmeans(feats, w, k)
+        lab = np.unique(lab, return_inverse=True)[1]                  # compact ids
+        if lab.max() + 1 < k:                                         # fewer groups than populations: split by neuron
+            lab_n = _wkmeans(X[idx], np.ones(len(idx)), k)
+        else:
+            lab_n = lab[inv]
+        pop[idx] = base + lab_n
+        names += [rname] * k
+        base += k
+    return pop, np.array(names)
+
+
+def population_graph(g, a, g_real=None):
+    """Coarse-grained connectome of one brain: P populations, the strongest real projections between them,
+    Dale-sign balance and log-synapse prior per projection. Cached in data_dir."""
+    P = a.pops
+    tag = f"P{P}_k{a.syn_k}_min{a.min_syn}_sub{a.subsample_neurons}_v{POP_CACHE_VERSION}"
+    cache = os.path.join(a.data_dir, f"popgraph_{tag}_{a.wiring}.npz")
+    if os.path.exists(cache):
+        z = np.load(cache, allow_pickle=True)
+        return {k: z[k] for k in z.files}
+    acache = os.path.join(a.data_dir, f"popassign_{tag}.npz")
+    if os.path.exists(acache):
+        z = np.load(acache, allow_pickle=True)
+        pop, roles = z["pop"], z["roles"]
+    else:                                                             # assignment always from the REAL wiring, so the
+        if g_real is None and a.wiring != "real":                     # shuffled control differs only in who projects
+            g_real = load_graph(argparse.Namespace(**{**vars(a), "wiring": "real"}))   # to whom
+        pop, roles = population_assignment(g_real if g_real is not None else g, P)
+        np.savez(acache, pop=pop, roles=roles)
+    pre, post, syn, sign = g["pre"], g["post"], g["syn"].astype(np.float64), g["sign"]
+    key = pop[post] * P + pop[pre]
+    S = np.bincount(key, weights=syn, minlength=P * P).reshape(P, P)          # S[target, source]
+    Ex = np.bincount(key, weights=syn * (sign[pre] > 0), minlength=P * P).reshape(P, P)
+    mask = np.eye(P, dtype=bool)
+    off = S.copy(); np.fill_diagonal(off, 0)
+    for i in range(P):                                                # strongest inputs of every population
+        top = np.argsort(-off[i])[: a.syn_k]
+        mask[i, top[off[i, top] > 0]] = True
+    for j in range(P):                                                # every population reaches its 2 strongest targets
+        top = np.argsort(-off[:, j])[:2]
+        mask[top[off[top, j] > 0], j] = True
+    Sk = np.where(mask, S, 0.0) + np.eye(P) * 1e-3
+    prior = np.log(Sk / Sk.sum(1, keepdims=True) + 1e-9)
+    dale = np.where(S > 0, (2 * Ex - S) / np.maximum(S, 1e-9), 1.0)
+    np.fill_diagonal(dale, 1.0)
+    in_p, out_p = np.where(roles == "input")[0], np.where(roles == "output")[0]
+    dist = np.full(P, 99); dist[in_p] = 0; frontier = set(in_p.tolist()); d = 0
+    while frontier:                                                    # hops sensory -> each population
+        d += 1
+        nxt = {i for i in range(P) if dist[i] == 99 and mask[i, list(frontier)].any()}
+        for i in nxt:
+            dist[i] = d
+        frontier = nxt
+    out = dict(P=np.int64(P), mask=mask, prior=prior.astype(np.float32), dale=dale.astype(np.float32),
+               roles=roles, pop=pop, inp=in_p, outp=out_p, mod=np.where(roles == "mod")[0],
+               hops_to_output=np.int64(dist[out_p].min()), n_edges=np.int64(mask.sum()))
+    np.savez(cache, **out)
+    return out
+
+
+def _rope(x, pos):
+    half = x.shape[-1] // 2
+    freq = 10000 ** (-torch.arange(half, device=x.device, dtype=torch.float32) / half)
+    ang = pos[None, :, :, None].float() * freq                       # [1, B, T, half]
+    c, s = ang.cos().to(x.dtype), ang.sin().to(x.dtype)
+    x1, x2 = x[..., :half], x[..., half:]
+    return torch.cat([x1 * c - x2 * s, x1 * s + x2 * c], -1)
+
+
+def _pmm(x, W):
+    """Per-population linear map. x [P, B, T, d], W [P, d, e] -> [P, B, T, e] (one batched matmul)."""
+    Pn, B, T, d = x.shape
+    return torch.bmm(x.reshape(Pn, B * T, d), W).view(Pn, B, T, -1)
+
+
+class PopNorm(nn.Module):
+    def __init__(self, Pn, d):
+        super().__init__()
+        self.w = nn.Parameter(torch.ones(Pn, 1, 1, d))
+
+    def forward(self, x):
+        return x * torch.rsqrt(x.pow(2).mean(-1, keepdim=True) + 1e-6) * self.w
+
+
+class FlyBlock(nn.Module):
+    """One synaptic hop of the whole colony: membrane -> temporal attention -> synaptic attention -> population MLP."""
+
+    def __init__(self, Pn, d, mask, prior, dale, mod_idx, a):
+        super().__init__()
+        self.Pn, self.d = Pn, d
+        self.th = max(1, d // a.pop_head_dim)                          # temporal heads per population
+        self.sh = a.syn_heads                                          # synaptic heads
+        assert d % self.th == 0 and d % self.sh == 0
+        s = 1 / math.sqrt(d)
+        f = int(a.pop_mlp * d)
+        # membrane integration (state neuron, parallel): x_t + sum_s w_s x_{t-s}
+        self.membrane = nn.Parameter(torch.zeros(a.membrane, Pn, 1, 1, d)) if a.membrane else None
+        self.n1, self.n2, self.n3 = PopNorm(Pn, d), PopNorm(Pn, d), PopNorm(Pn, d)
+        self.Wqkv = nn.Parameter(torch.randn(Pn, d, 3 * d) * s)
+        self.Wo_t = nn.Parameter(torch.zeros(Pn, d, d))
+        self.Wqkv_s = nn.Parameter(torch.randn(Pn, d, 3 * d) * s)
+        self.Wo_s = nn.Parameter(torch.zeros(Pn, d, d))
+        self.E = int(getattr(a, "pop_experts", 0) or 0)
+        if self.E:                       # fine-grained experts: top-k of E, each f/k wide -> same active compute as dense
+            self.k = min(int(getattr(a, "pop_topk", 2)), self.E)
+            self.cap = float(getattr(a, "pop_capacity", 0.0))
+            fe = max(8, f // self.k)
+            self.W1 = nn.Parameter(torch.randn(Pn * self.E, d, fe) * s)
+            self.W2 = nn.Parameter(torch.zeros(Pn * self.E, fe, d))
+            self.Wr = nn.Parameter(torch.randn(Pn, d, self.E) * 0.02)   # router per population
+        else:
+            self.W1 = nn.Parameter(torch.randn(Pn, d, f) * s)
+            self.W2 = nn.Parameter(torch.zeros(Pn, f, d))
+        self.aux = None
+        self.act = a.pop_act
+        # synapses between populations: fixed graph + Dale sign, learned per-head prior and strength in [0.1, 5]
+        self.register_buffer("neg", torch.where(torch.from_numpy(mask), 0.0, float("-inf")), persistent=False)
+        self.register_buffer("dale", torch.from_numpy(dale), persistent=False)
+        self.register_buffer("prior", torch.from_numpy(prior), persistent=False)
+        self.register_buffer("mod_idx", torch.from_numpy(np.asarray(mod_idx, np.int64)), persistent=False)
+        self.edge_bias = nn.Parameter(torch.zeros(self.sh, Pn, Pn))    # learned anatomy correction per head
+        self.prior_gain = nn.Parameter(torch.ones(self.sh))
+        self.rho = nn.Parameter(torch.full((Pn, Pn), math.log(0.9 / 4.0)))  # strength 0.1 + 4.9 sigmoid(rho) = 1 at init
+        self.mod_gain = nn.Parameter(torch.zeros(d, self.sh)) if len(mod_idx) else None   # dopamine x anatomy
+        self.silenced = False                                           # bypass test switch
+
+    def _membrane(self, h, pos):
+        if self.membrane is None:
+            return h
+        out = h
+        for s_ in range(1, self.membrane.shape[0] + 1):
+            sh = F.pad(h, (0, 0, s_, 0))[:, :, :-s_]                    # x_{t-s}
+            out = out + self.membrane[s_ - 1] * sh * (pos >= s_)[None, :, :, None].to(h.dtype)
+        return out
+
+    def _heads_t(self, t):                                              # [P, B, T, d] -> [P*th, B, T, dh]
+        Pn, B, T, d = t.shape
+        return t.view(Pn, B, T, self.th, d // self.th).permute(0, 3, 1, 2, 4).reshape(Pn * self.th, B, T, d // self.th)
+
+    def _attend_t(self, q, k, v, pos_q, pos_k, mask):
+        """Temporal attention from queries (positions pos_q) to keys (pos_k); mask [B, 1, Tq, Tk]."""
+        Pn, B, Tq, d = q.shape
+        q, k, v = _rope(self._heads_t(q), pos_q), _rope(self._heads_t(k), pos_k), self._heads_t(v)
+        y = F.scaled_dot_product_attention(q, k, v, attn_mask=mask.transpose(0, 1))
+        y = y.view(Pn, self.th, B, Tq, d // self.th).permute(0, 2, 3, 1, 4).reshape(Pn, B, Tq, d)
+        return _pmm(y, self.Wo_t)
+
+    def _synaptic(self, x):
+        Pn, B, T, d = x.shape
+        h = self.n2(x)
+        q, k, v = _pmm(h, self.Wqkv_s).split(d, -1)
+        sh, dh = self.sh, d // self.sh
+        tr = lambda t: t.reshape(Pn, B * T, sh, dh).permute(1, 2, 0, 3)  # [N, sh, P, dh]
+        q, k, v = tr(q), tr(k), tr(v)
+        logit = (q @ k.transpose(-1, -2)) / math.sqrt(dh) + (self.edge_bias + self.prior_gain[:, None, None] * self.prior)
+        if self.mod_gain is not None:                                  # neuromodulation: read modulatory populations
+            m = h[self.mod_idx].mean(0).reshape(B * T, d) @ self.mod_gain   # [N, sh]
+            logit = logit + torch.tanh(m)[:, :, None, None] * self.prior
+        alpha = torch.softmax(logit + self.neg, -1)
+        alpha = alpha * (self.dale * (0.1 + 4.9 * torch.sigmoid(self.rho)))   # Dale-signed synaptic strength
+        y = (alpha @ v).permute(2, 0, 1, 3).reshape(Pn, B, T, d)
+        return x if self.silenced else x + _pmm(y, self.Wo_s)
+
+    def _act(self, u):
+        return F.relu(u).square() if self.act == "relu2" else (F.gelu(u) if self.act == "gelu" else
+                                                              (u > 0).to(u.dtype) + F.relu(u) - F.relu(u).detach())
+
+    def _mlp(self, x):
+        if self.E:
+            return self._mlp_moe(x)
+        return x + _pmm(self._act(_pmm(self.n3(x), self.W1)), self.W2)
+
+    def _mlp_moe(self, x):
+        """Per-population mixture of experts with fixed-capacity dispatch (one bmm over all P*E experts).
+        Training drops tokens past capacity; eval uses capacity N (exact, no cross-sequence effect)."""
+        Pn, B, T, d = x.shape
+        E, k, N = self.E, self.k, B * T
+        h = self.n3(x).transpose(1, 2).reshape(Pn, N, d)                       # position-major: capacity never looks ahead
+        p = torch.bmm(h, self.Wr.to(h.dtype)).float().softmax(-1)                # [P, N, E]
+        g, ei = p.topk(k, -1)
+        g = g / g.sum(-1, keepdim=True)
+        ei = ei.reshape(Pn, N * k)                                               # order n0k0, n0k1, n1k0, ...
+        oh = F.one_hot(ei, E)                                                    # [P, N*k, E]
+        if self.cap > 0 and self.training:                                       # fixed capacity (drops overflow)
+            C = int(math.ceil(self.cap * N * k / E))
+        else:                                                                    # dropless: room for the busiest expert
+            C = int(oh.sum(1).max())
+        rank = ((oh.cumsum(1) - 1) * oh).sum(-1)
+        keep = rank < C
+        slot = torch.where(keep, ei * C + rank, torch.full_like(rank, E * C))   # dropped -> dummy slot
+        idx = slot[..., None].expand(-1, -1, d)
+        buf = h.new_zeros(Pn, E * C + 1, d).scatter(1, idx, h.repeat_interleave(k, dim=1))
+        u = self._act(torch.bmm(buf[:, :E * C].reshape(Pn * E, C, d), self.W1))
+        o = torch.bmm(u, self.W2).reshape(Pn, E * C, d)
+        o = torch.cat([o, o.new_zeros(Pn, 1, d)], 1).gather(1, idx)             # [P, N*k, d]
+        w = (g.reshape(Pn, N * k) * keep).to(o.dtype)[..., None]
+        y = (o * w).view(Pn, N, k, d).sum(2).view(Pn, T, B, d).transpose(1, 2)
+        frac = oh.float().mean(1)                                                # share of assignments per expert
+        self.aux = E * (frac * p.mean(1)).sum(-1).mean()                         # Switch load balance, 1 = uniform
+        return x + y.to(x.dtype)
+
+    def forward(self, x, pos, mask):
+        d = x.shape[-1]
+        # ---- temporal attention inside each population (heads = populations x th)
+        h = self._membrane(self.n1(x), pos)
+        q, k, v = _pmm(h, self.Wqkv).split(d, -1)
+        x = x + self._attend_t(q, k, v, pos, pos, mask)
+        # ---- synaptic attention across the connectome (per token), then the spike-sparse population MLP
+        return self._mlp(self._synaptic(x))
+
+
+class FlyFormer(TiedLMMixin, nn.Module):
+    """FlyFormer: K connected male fly brains, coarse-grained to P vector-valued populations each, stacked as L
+    synaptic hops. Tokens -> sensory populations; L x [membrane, temporal attention, synaptic attention, MLP];
+    descending populations -> next-token logits. See the section header for the full description."""
+
+    def __init__(self, g, a, vocab, g_real=None):
+        super().__init__()
+        self._init_head(vocab, a.d_emb)
+        D, d, K = a.d_emb, a.pop_dim, a.brains
+        pg = population_graph(g, a, g_real)
+        P = int(pg["P"])
+        self.P, self.K, self.d, self.Pn = P, K, d, K * P
+        self.topk = min(a.top_k, K)
+        self.cfg = {k: getattr(a, k) for k in ("arch", "brains", "d_emb", "layers", "pops", "pop_dim", "pop_mlp",
+                                               "pop_act", "pop_head_dim", "syn_heads", "syn_k", "membrane", "top_k",
+                                               "min_syn", "wiring", "subsample_neurons")}
+        self.cfg.update(pop_experts=int(getattr(a, "pop_experts", 0) or 0), pop_topk=int(getattr(a, "pop_topk", 2)),
+                        tokenizer=getattr(a, "tokenizer", "qwen"))
+        self.cfg["vocab"] = vocab
+        self.pg_info = {"P": P, "edges_per_brain": int(pg["n_edges"]), "hops_sensory_to_descending": int(pg["hops_to_output"]),
+                        "roles": {r: int((pg["roles"] == r).sum()) for r in ("input", "output", "mod", "other")}}
+        # ---- K-brain colony graph: block-diagonal copies + commissural links between homologous populations
+        Pn = K * P
+        mask = np.zeros((Pn, Pn), bool); prior = np.full((Pn, Pn), -1e4, np.float32); dale = np.ones((Pn, Pn), np.float32)
+        for b in range(K):
+            sl = slice(b * P, (b + 1) * P)
+            mask[sl, sl], prior[sl, sl], dale[sl, sl] = pg["mask"], pg["prior"], pg["dale"]
+        for b in range(K):
+            for c in (range(K) if K <= 4 else [(b - 1) % K, (b + 1) % K]):
+                if c != b:
+                    idx = np.arange(P)
+                    mask[b * P + idx, c * P + idx] = True
+                    prior[b * P + idx, c * P + idx] = math.log(0.05)
+        prior = np.where(mask, prior, 0.0).astype(np.float32)
+        self.register_buffer("inp", torch.from_numpy(np.concatenate([b * P + pg["inp"] for b in range(K)])), persistent=False)
+        self.register_buffer("outp", torch.from_numpy(np.concatenate([b * P + pg["outp"] for b in range(K)])), persistent=False)
+        mod = np.concatenate([b * P + pg["mod"] for b in range(K)])
+        n_in, n_out = len(pg["inp"]), len(pg["outp"])
+        self.n_in = n_in
+        self.inject = nn.Parameter(torch.randn(K, D, n_in * d) / math.sqrt(D))      # token -> sensory populations
+        self.rest = nn.Parameter(torch.randn(Pn, 1, 1, d) * 0.02)                   # resting state of every population
+        self.router = nn.Linear(D, K, bias=False) if K > 1 else None
+        if self.router is not None:
+            nn.init.normal_(self.router.weight, std=0.02)
+        self.blocks = nn.ModuleList(FlyBlock(Pn, d, mask, prior, dale, mod, a) for _ in range(a.layers))
+        self.n_out = PopNorm(len(self.outp), d)
+        self.readout = nn.Linear(K * n_out * d, D, bias=False)                     # descending populations -> stream
+        self.ckpt = a.pop_ckpt
+
+    def embed(self, ids, reset):
+        """Token ids -> initial colony state [Pn, B, T, d] (tokens written only into sensory populations)."""
+        B, T = ids.shape
+        pos, mask = segment_info(reset)
+        e = self.emb(ids)                                                           # [B, T, D]
+        lb = e.new_zeros(())
+        if self.router is not None:                                                 # which brains hear this token
+            p = torch.softmax(self.router(e), -1)
+            top = p.topk(self.topk, -1)
+            gate = torch.zeros_like(p).scatter(-1, top.indices, top.values / top.values.sum(-1, keepdim=True))
+            lb = self.K * ((gate > 0).float().mean((0, 1)) / self.topk * p.mean((0, 1))).sum()
+        else:
+            gate = e.new_ones(B, T, 1)
+        inj = torch.einsum("btd,kde->kbte", e, self.inject) * gate.permute(2, 0, 1)[..., None]   # [K, B, T, n_in*d]
+        inj = inj.view(self.K, B, T, self.n_in, self.d).permute(0, 3, 1, 2, 4).reshape(-1, B, T, self.d)
+        x = self.rest.expand(self.Pn, B, T, self.d)
+        return x.index_add(0, self.inp, inj), pos, mask, lb                         # only sensory populations
+
+    def read_out(self, out_state):
+        """Normalised descending-population states [n_out, B, T, d] -> stream features [B, T, D]."""
+        n, B, T, d = out_state.shape
+        return self.readout(out_state.permute(1, 2, 0, 3).reshape(B, T, -1))
+
+    def run(self, ids, reset, state=None):
+        from torch.utils.checkpoint import checkpoint
+        n_new = ids.shape[1]
+        if state is not None:
+            ids, reset = torch.cat([state[0], ids], 1), torch.cat([state[1], reset], 1)
+        x, pos, mask, lb = self.embed(ids, reset)
+        for blk in self.blocks:
+            x = checkpoint(blk, x, pos, mask, use_reentrant=False) if (self.ckpt and torch.is_grad_enabled()) else blk(x, pos, mask)
+        y = self.read_out(self.n_out(x[self.outp]))                                     # only descending populations
+        aux = [b.aux for b in self.blocks if b.aux is not None]
+        if aux:
+            lb = lb + torch.stack(aux).mean()
+            for b in self.blocks:
+                b.aux = None
+        return y.transpose(0, 1)[-n_new:], [ids, reset], lb
+
+
+ARCHS = {"colony": "FlyColony", "moe": "FlyMoE", "flyformer": "FlyFormer", "transformer": "SeqLM", "gru": "GRULM"}
 
 
 # ============================================================================ data
@@ -1291,7 +1690,7 @@ def prefetch(gen, size=4):
 # ============================================================================ training
 def build(a, dev):
     tok = load_tokenizer()
-    g = load_graph(a) if a.arch in ("colony", "moe") else None
+    g = load_graph(a) if a.arch in ("colony", "moe", "flyformer") else None
     model = globals()[ARCHS[a.arch]](g, a, len(tok))
     if a.emb_init == "qwen" and not a.init_from:
         init_embedding_from_qwen(model.emb, a)
@@ -1383,6 +1782,9 @@ def cmd_train(a, stage):
         log(f"{stage}: final.pt exists, skipping"); return
     if stage == "pretrain" and "mimic" in parse_mix(a.mix) and not a.mimic_dua_ack:
         raise SystemExit(MIMIC_NOTICE)
+    if a.amp == "bf16":
+        torch.backends.cuda.matmul.allow_tf32 = True
+        torch.backends.cudnn.allow_tf32 = True
     torch.manual_seed(a.seed)                                            # identical initial weights on every GPU
     a.init_from = a.init_from or previous_final(a, stage)
     tok, g, model = build(a, dev)
@@ -1435,8 +1837,9 @@ def cmd_train(a, stage):
     for step in range(step0, steps):
         for micro_i in range(a.accum):
             x, y, r, m = (t.to(dev) for t in next(batches))
-            feats, _, lb = model.run(x, r)
-            nll = model.token_nll(feats.transpose(0, 1), y, m)
+            with torch.autocast("cuda", dtype=torch.bfloat16, enabled=a.amp == "bf16"):
+                feats, _, lb = model.run(x, r)
+                nll = model.token_nll(feats.transpose(0, 1), y, m)
             n_tok = m.sum().clamp_min(1)
             loss = (nll / n_tok + a.lb_coef * lb) / a.accum
             loss.backward()
@@ -1476,7 +1879,7 @@ def cmd_train(a, stage):
     if RANK == 0:                                                        # for cross-architecture comparison
         el = time.time() - t0
         json.dump({"stage": stage, "arch": a.arch, "neuron": getattr(a, "neuron", None) if a.arch == "colony" else None,
-                   "brains": a.brains if a.arch in ("colony", "moe") else 0, "layers": a.layers if a.arch == "moe" else 0,
+                   "brains": a.brains if a.arch in ("colony", "moe", "flyformer") else 0, "layers": a.layers if a.arch in ("moe", "flyformer") else 0,
                    "preset": a.preset, "params": n_all, "steps": steps - step0,
                    "tokens": (steps - step0) * tps, "seconds": el, "tokens_per_s": (steps - step0) * tps / max(el, 1e-9),
                    "gpus": WORLD, "peak_gpu_gb": (torch.cuda.max_memory_allocated() / 1e9) if torch.cuda.is_available() else 0},
@@ -1699,12 +2102,13 @@ def evaluate_ppl(model, tok, a, dev, quick=False):
                 log(f"eval source {k} unavailable: {e}")
         json.dump(docs, open(cache, "w"))
     eos = tok.convert_tokens_to_ids("<|endoftext|>")
-    res = {}
+    res, bpb = {}, {}
     for k, ds in docs.items():
         ds = ds[: max(4, len(ds) // 4)] if quick else ds
-        nll, n = 0.0, 0
+        nll, n, nb = 0.0, 0, 0
         for i in range(0, len(ds), a.batch):
             enc = [ids[: a.seq_len] + [eos] for ids in tok(ds[i:i + a.batch], add_special_tokens=False)["input_ids"]]
+            nb += sum(len(tok.decode(e[1:-1]).encode("utf-8")) + 1 for e in enc)   # bytes of predicted text (+1 eos)
             Lm = max(len(e) for e in enc) - 1
             x = torch.zeros(len(enc), Lm, dtype=torch.long); y = torch.zeros_like(x); m = torch.zeros(len(enc), Lm)
             for b, e in enumerate(enc):
@@ -1713,7 +2117,11 @@ def evaluate_ppl(model, tok, a, dev, quick=False):
             feats, _, _ = model.run(x.to(dev), r.to(dev))
             nll += float(model.token_nll(feats.transpose(0, 1), y.to(dev), m.to(dev))); n += int(m.sum())
         res[k] = math.exp(nll / max(n, 1))
+        bpb[k] = nll / max(nb, 1) / math.log(2)
     log("held-out perplexity: " + "  ".join(f"{k} {v:.2f}" for k, v in res.items()))
+    log("held-out bits/byte: " + "  ".join(f"{k} {v:.4f}" for k, v in bpb.items()))
+    if RANK == 0 and not quick:
+        json.dump(bpb, open(os.path.join(a.out, "bpb.json"), "w"), indent=1)
     return res
 
 
@@ -1784,7 +2192,7 @@ def cmd_generate(a):
 def cmd_params(a):
     """Exact parameter count of any preset, built on the meta device (no memory is allocated)."""
     tok = load_tokenizer()
-    g = load_graph(a) if a.arch in ("colony", "moe") else None
+    g = load_graph(a) if a.arch in ("colony", "moe", "flyformer") else None
     with torch.device("meta"):
         m = globals()[ARCHS[a.arch]](g, a, len(tok))
     groups = collections.OrderedDict()
@@ -1795,7 +2203,9 @@ def cmd_params(a):
     desc = (f"{a.brains} male brain(s) x 166,700 neurons, neuron = {a.neuron}, cross-links = {getattr(m, 'cross_mode', '-')}"
             if a.arch == "colony" else
             f"fly-brain MoE: {a.layers} layers x {a.brains} expert male brain(s) (ff neurons), top-{min(a.top_k, a.brains)}"
-            if a.arch == "moe" else f"control baseline: {a.arch}")
+            if a.arch == "moe" else
+            f"FlyFormer: {a.brains} brain(s) x {a.pops} populations x {a.pop_dim} dims, {a.layers} synaptic hops"
+            if a.arch == "flyformer" else f"control baseline: {a.arch}")
     print(f"\npreset {a.preset}: {desc}")
     for k, v in groups.items():
         print(f"  {k:40s} {v:>16,}")
@@ -1806,6 +2216,8 @@ def cmd_params(a):
     if a.arch == "colony":
         core = sum(v for k, v in groups.items() if k.startswith(BRAIN_PARAM_PREFIXES))
         print(f"  {'= BRAIN CORE (synapses, neurons, links, read/write)':40s} {core:>16,}")
+    if a.arch == "flyformer":
+        print(f"  population graph: {m.pg_info}")
     print(f"  {'= TOTAL':40s} {tot:>16,}")
     print(f"  {'= without word embeddings / output bias':40s} {tot - m.emb.weight.numel() - m.out_bias.numel():>16,}")
 
@@ -1862,6 +2274,10 @@ PRESETS.update({   # non-fly control baselines (FlyMind plan requires Transforme
                           milestones="1e8,1e9,3e9", midtrain_tokens=1.0e8, sft_tokens=1.0e8),
     "l-gru": dict(arch="gru", gru_hidden=8192, layers=2, d_emb=1024, mlp_mult=4.0, batch=8, pretrain_tokens=3.0e9,
                   milestones="1e8,1e9,3e9", midtrain_tokens=1.0e8, sft_tokens=1.0e8),
+    "s-flyformer-1": dict(arch="flyformer", brains=1, pops=64, pop_dim=48, layers=9, top_k=2, min_syn=5, batch=4,
+                          seq_len=512, pretrain_tokens=5.0e7, milestones="1e6,1e7,5e7", midtrain_tokens=0, sft_tokens=0),
+    "s-flyformer-2": dict(arch="flyformer", brains=2, pops=32, pop_dim=48, layers=9, top_k=2, min_syn=5, batch=4,
+                          seq_len=512, pretrain_tokens=5.0e7, milestones="1e6,1e7,5e7", midtrain_tokens=0, sft_tokens=0),
     "custom": {},
 })
 for old, new in (("1b", "xl-state-50"), ("colony50", "xl-state-50"), ("l-colony50", "xl-state-50"),
@@ -1916,6 +2332,22 @@ def main():
     g.add_argument("--tau-max", type=float, default=2000.0)
     g.add_argument("--ckpt-tokens", type=int, default=2)
     g.add_argument("--subsample-neurons", type=int, default=0, help="smoke tests only")
+    g = ap.add_argument_group("flyformer (brain = residual stream)")
+    g.add_argument("--pops", type=int, default=64, help="populations per brain (coarse-grained connectome)")
+    g.add_argument("--pop-dim", type=int, default=48, help="vector state per population")
+    g.add_argument("--pop-mlp", type=float, default=4.0, help="population MLP expansion")
+    g.add_argument("--pop-act", choices=["relu2", "gelu", "spike"], default="relu2",
+                   help="relu2 = spike-sparse ReLU^2; spike = exact 0/1 forward with straight-through gradient")
+    g.add_argument("--pop-head-dim", type=int, default=48, help="temporal attention head size inside a population")
+    g.add_argument("--syn-heads", type=int, default=4, help="synaptic attention heads")
+    g.add_argument("--syn-k", type=int, default=8, help="strongest presynaptic populations kept per population")
+    g.add_argument("--membrane", type=int, default=3, help="leaky membrane kernel length over past tokens (0 = off)")
+    g.add_argument("--pop-ckpt", type=int, default=0, help="activation checkpointing per block")
+    g.add_argument("--pop-experts", type=int, default=0,
+                   help="0 = dense population MLP (FlyFormer-FF); E > 0 = E experts per population (FlyFormer-MoE)")
+    g.add_argument("--pop-topk", type=int, default=2, help="experts each population routes a token to")
+    g.add_argument("--pop-capacity", type=float, default=0.0, help="0 = dropless experts; > 0 = capacity factor in training")
+    g.add_argument("--tokenizer", default="qwen", help="qwen (151k, v0.1.0) | smol49k | any HF repo id")
     g.add_argument("--emb-init", choices=["qwen", "random"], default="random",
                    help="random = pure from-scratch pretraining; qwen = PCA of Qwen's embeddings")
     g = ap.add_argument_group("training")
@@ -1929,6 +2361,8 @@ def main():
     g.add_argument("--batch", type=int, default=4, help="sequences per GPU")
     g.add_argument("--long-batch", type=int, default=1)
     g.add_argument("--accum", type=int, default=1)
+    g.add_argument("--amp", choices=["off", "bf16"], default="off",
+                   help="bf16 autocast for training (off = fp32, the v0.1.0 protocol); also enables TF32 matmuls")
     g.add_argument("--lr", type=float, default=0.0, help="0 = stage default")
     g.add_argument("--warmup", type=float, default=0.01)
     g.add_argument("--lb-coef", type=float, default=0.01, help="router load-balancing loss weight")
@@ -1964,13 +2398,17 @@ def main():
     for k, v in PRESETS[a.preset].items():
         if k not in given:
             setattr(a, k, v)
+    set_tokenizer(a.tokenizer)
+    if a.emb_init == "qwen" and a.tokenizer != "qwen":
+        raise SystemExit("--emb-init qwen needs --tokenizer qwen")
     os.makedirs(a.work, exist_ok=True)
     os.makedirs(a.out, exist_ok=True)
     if a.cmd == "params":
         return cmd_params(a)
     log(f"preset {a.preset}: " + (f"{a.brains} male fly brain(s), neuron = {a.neuron}" if a.arch == "colony" else
                                    f"fly-brain MoE, {a.layers} layers x {a.brains} expert brains" if a.arch == "moe"
-                                   else f"control baseline {a.arch}"))
+                                   else f"FlyFormer, {a.brains} brain(s) x {a.pops} populations, {a.layers} hops"
+                                   if a.arch == "flyformer" else f"control baseline {a.arch}"))
     if a.cmd in ("pretrain", "midtrain", "longctx", "sft"):
         if a.cmd == "longctx" and a.long_tokens <= 0:
             log("longctx: --long-tokens is 0, skipping"); return

@@ -1,0 +1,19 @@
+[Mon Dec 14 13:38:34 UTC 2026] start s49-flyformer-moe
+[Mon Dec 14 13:38:34 UTC 2026] start s49-flyformer-ff
+[Mon Dec 14 13:47:17 UTC 2026] pretrain s49-flyformer-moe exit 0
+[Mon Dec 14 13:48:15 UTC 2026] start s49-flyformer-moe (dropless)
+[Mon Dec 14 13:48:22 UTC 2026] eval s49-flyformer-moe exit 0
+[Mon Dec 14 13:48:22 UTC 2026] start s49-transformer-5L
+[Mon Dec 14 14:00:03 UTC 2026] pretrain s49-transformer-5L exit 0
+[Mon Dec 14 14:00:23 UTC 2026] eval s49-transformer-5L exit 0
+[Mon Dec 14 14:01:00 UTC 2026] old-bpb s-flyformer-1 exit 0
+[Mon Dec 14 14:25:31 UTC 2026] pretrain s49-flyformer-ff exit 0
+[Mon Dec 14 14:25:58 UTC 2026] eval s49-flyformer-ff exit 0
+[Mon Dec 14 14:25:58 UTC 2026] start s49-transformer-13L
+[Mon Dec 14 14:41:42 UTC 2026] pretrain s49-transformer-13L exit 0
+[Mon Dec 14 14:42:04 UTC 2026] eval s49-transformer-13L exit 0
+[Mon Dec 14 14:42:26 UTC 2026] old-bpb s-transformer-5L exit 0
+[Mon Dec 14 14:42:26 UTC 2026] ALL DONE
+[Mon Dec 14 15:05:16 UTC 2026] pretrain s49-flyformer-moe exit 0
+[Mon Dec 14 15:05:55 UTC 2026] eval s49-flyformer-moe exit 0
+[Mon Dec 14 15:05:55 UTC 2026] MOE DONE

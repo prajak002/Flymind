@@ -1,0 +1,22 @@
+Fetching 1506 files:   0%|          | 0/1506 [00:00<?, ?it/s]Fetching 1506 files:  25%|██▍       | 376/1506 [00:00<00:00, 3673.34it/s]Fetching 1506 files:  54%|█████▍    | 818/1506 [00:00<00:00, 4071.68it/s]Fetching 1506 files:  84%|████████▎ | 1261/1506 [00:00<00:00, 4207.94it/s]Fetching 1506 files: 100%|██████████| 1506/1506 [00:00<00:00, 4196.20it/s]
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+{
+  "hop": 6,
+  "lambda": 0.05,
+  "tokens": 164521,
+  "fit_seconds": 2.869781970977783,
+  "spearman_low_harm_learned": 0.21029069608692233,
+  "spearman_low_harm_fixed": -0.010392659956659764,
+  "learned_weights": {
+    "position": -0.06277918070554733,
+    "neighbour_change": -0.038875192403793335,
+    "neighbour_cosine": -0.01914084330201149,
+    "stability": -0.2728188931941986,
+    "last_token_attention": 0.013261515647172928,
+    "spectral_gap": 0.06531253457069397,
+    "layer_drift": -0.37132519483566284,
+    "relative_norm": 0.02354571409523487,
+    "purity": -0.04143601655960083,
+    "inverse_rank": -0.04143601655960083
+  }
+}

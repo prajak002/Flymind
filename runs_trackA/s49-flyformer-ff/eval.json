@@ -1,0 +1,16 @@
+{
+  "stage": "pretrain",
+  "checkpoint": "runs_trackA/s49-flyformer-ff/pretrain/final.pt",
+  "perplexity": {
+    "fineweb": 940.8185008655965,
+    "dolma": 968.6459530010436,
+    "pmc": 505.88151892747607,
+    "sangraha": 10.059340534853298
+  },
+  "samples": {
+    "The history of India": ". The TB of time in the result. The individual Project (Bio) the study, but not have been performed the authors would be used to be environmental 10006000109, 1900 and 1500.\n\n3.",
+    "भारत की राजधानी": " नोबाश के भादरी के परतीटिंभ लिलटी की चह लिंद मुंगय लोता",
+    "Symptoms of iron-deficiency anaemia include": " integrated the redparam> kg.\n\nThe life of the process of the same treatment and the process of the phenotype and the GNA (20) by the education at the study.\n\nThe authors declare that are seen in the trial, and several ability to the light-DF-",
+    "प्रकाश संश्लेषण को सरल शब्दों में समझाइए।": " अपाटी रहे जौती हैं कि होती है। एक में वाटी से संब शे�"
+  }
+}

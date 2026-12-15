@@ -1,0 +1,20 @@
+{
+  "cuda_float32": {
+    "ms_per_note_512tok": 1.7545104026794434,
+    "tokens": 241,
+    "peak_gpu_mb": 422.06005859375
+  },
+  "cuda_bfloat16": {
+    "ms_per_note_512tok": 2.1686911582946777,
+    "tokens": 241,
+    "peak_gpu_mb": 460.72314453125
+  },
+  "cpu_float32": {
+    "ms_per_note_512tok": 139.5707130432129,
+    "tokens": 241,
+    "peak_gpu_mb": null
+  },
+  "params_total": 99196935,
+  "params_without_embedding": 21392790,
+  "weights_mb_fp16": 189.20313835144043
+}

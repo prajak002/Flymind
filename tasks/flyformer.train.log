@@ -1,0 +1,48 @@
+Fetching 1506 files:   0%|          | 0/1506 [00:00<?, ?it/s]Fetching 1506 files:  29%|██▉       | 438/1506 [00:00<00:00, 4351.69it/s]Fetching 1506 files:  62%|██████▏   | 941/1506 [00:00<00:00, 4730.06it/s]Fetching 1506 files:  96%|█████████▌| 1442/1506 [00:00<00:00, 4844.60it/s]Fetching 1506 files: 100%|██████████| 1506/1506 [00:00<00:00, 4816.31it/s]
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+18:08:17 ICD: 500 train / 250 dev cases, 393 categories (>= 3 train cases); specialty: 587 train, 10 classes; SST-2 20000 train; summaries: 1860 train
+/workspace/Flymind/src/flytasks.py:383: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:836.)
+  ema[task] = 0.95 * ema.get(task, float(loss)) + 0.05 * float(loss)
+18:08:19 tasks step 1/4000 icd 1.208  0.46 s/step
+18:08:39 tasks step 100/4000 icd 1.145 specialty 2.242 sentiment 0.716 summarize 3.001  0.21 s/step
+18:09:01 tasks step 200/4000 icd 1.267 specialty 1.670 sentiment 0.729 summarize 2.440  0.21 s/step
+18:09:21 tasks step 300/4000 icd 1.107 specialty 1.269 sentiment 0.803 summarize 2.234  0.21 s/step
+18:09:42 tasks step 400/4000 icd 1.074 specialty 1.272 sentiment 0.738 summarize 2.193  0.21 s/step
+18:10:03 tasks step 500/4000 icd 1.111 specialty 1.274 sentiment 0.736 summarize 2.318  0.21 s/step
+18:10:24 tasks step 600/4000 icd 1.085 specialty 0.965 sentiment 0.718 summarize 1.875  0.21 s/step
+18:10:45 tasks step 700/4000 icd 1.047 specialty 0.799 sentiment 0.809 summarize 1.610  0.21 s/step
+18:11:06 tasks step 800/4000 icd 1.027 specialty 0.682 sentiment 0.765 summarize 1.787  0.21 s/step
+18:11:27 tasks step 900/4000 icd 0.925 specialty 0.610 sentiment 0.764 summarize 1.619  0.21 s/step
+18:11:48 tasks step 1000/4000 icd 0.929 specialty 0.493 sentiment 0.756 summarize 1.498  0.21 s/step
+18:12:08 tasks step 1100/4000 icd 0.853 specialty 0.455 sentiment 0.778 summarize 1.464  0.21 s/step
+18:12:27 tasks step 1200/4000 icd 0.836 specialty 0.349 sentiment 0.753 summarize 1.521  0.21 s/step
+18:12:44 tasks step 1300/4000 icd 0.786 specialty 0.407 sentiment 0.718 summarize 1.359  0.20 s/step
+18:12:57 tasks step 1400/4000 icd 0.721 specialty 0.313 sentiment 0.721 summarize 1.384  0.20 s/step
+18:13:08 tasks step 1500/4000 icd 0.735 specialty 0.210 sentiment 0.735 summarize 1.389  0.19 s/step
+18:13:19 tasks step 1600/4000 icd 0.673 specialty 0.184 sentiment 0.705 summarize 1.356  0.19 s/step
+18:13:31 tasks step 1700/4000 icd 0.676 specialty 0.161 sentiment 0.711 summarize 1.332  0.18 s/step
+18:13:41 tasks step 1800/4000 icd 0.626 specialty 0.120 sentiment 0.729 summarize 1.415  0.18 s/step
+18:13:53 tasks step 1900/4000 icd 0.648 specialty 0.078 sentiment 0.694 summarize 1.157  0.18 s/step
+18:14:04 tasks step 2000/4000 icd 0.590 specialty 0.062 sentiment 0.683 summarize 1.127  0.17 s/step
+18:14:15 tasks step 2100/4000 icd 0.589 specialty 0.051 sentiment 0.693 summarize 1.083  0.17 s/step
+18:14:26 tasks step 2200/4000 icd 0.575 specialty 0.024 sentiment 0.692 summarize 1.089  0.17 s/step
+18:14:37 tasks step 2300/4000 icd 0.471 specialty 0.023 sentiment 0.657 summarize 1.118  0.16 s/step
+18:14:48 tasks step 2400/4000 icd 0.494 specialty 0.093 sentiment 0.639 summarize 1.096  0.16 s/step
+18:14:59 tasks step 2500/4000 icd 0.421 specialty 0.034 sentiment 0.674 summarize 1.089  0.16 s/step
+18:15:10 tasks step 2600/4000 icd 0.358 specialty 0.010 sentiment 0.662 summarize 0.982  0.16 s/step
+18:15:21 tasks step 2700/4000 icd 0.340 specialty 0.009 sentiment 0.645 summarize 0.914  0.16 s/step
+18:15:32 tasks step 2800/4000 icd 0.363 specialty 0.027 sentiment 0.636 summarize 0.961  0.15 s/step
+18:15:43 tasks step 2900/4000 icd 0.379 specialty 0.009 sentiment 0.621 summarize 0.954  0.15 s/step
+18:15:54 tasks step 3000/4000 icd 0.359 specialty 0.012 sentiment 0.628 summarize 0.973  0.15 s/step
+18:16:04 tasks step 3100/4000 icd 0.316 specialty 0.024 sentiment 0.634 summarize 0.865  0.15 s/step
+18:16:16 tasks step 3200/4000 icd 0.302 specialty 0.008 sentiment 0.649 summarize 0.867  0.15 s/step
+18:16:27 tasks step 3300/4000 icd 0.328 specialty 0.002 sentiment 0.653 summarize 0.922  0.15 s/step
+18:16:38 tasks step 3400/4000 icd 0.322 specialty 0.001 sentiment 0.647 summarize 0.939  0.15 s/step
+18:16:49 tasks step 3500/4000 icd 0.281 specialty 0.000 sentiment 0.616 summarize 0.978  0.15 s/step
+18:17:00 tasks step 3600/4000 icd 0.249 specialty 0.000 sentiment 0.615 summarize 0.833  0.14 s/step
+18:17:11 tasks step 3700/4000 icd 0.286 specialty 0.011 sentiment 0.595 summarize 0.964  0.14 s/step
+18:17:22 tasks step 3800/4000 icd 0.308 specialty 0.003 sentiment 0.628 summarize 0.795  0.14 s/step
+18:17:33 tasks step 3900/4000 icd 0.268 specialty 0.001 sentiment 0.592 summarize 0.895  0.14 s/step
+18:17:44 tasks step 4000/4000 icd 0.304 specialty 0.001 sentiment 0.588 summarize 0.990  0.14 s/step
+18:18:26 results: {"icd": {"micro_f1": 0.1928, "macro_f1": 0.098, "precision": 0.1475, "recall": 0.2782, "threshold": 0.65, "micro_f1_top50": 0.3137, "macro_f1_top50": 0.2878, "p_at_5": 0.1856}, "specialty": {"accuracy": 0.7975, "macro_f1": 0.6969}, "sentiment": {"accuracy": 0.6456, "macro_f1": 0.6431}, "summarize": {"rouge1": 0.3231, "rouge2": 0.2397, "rougeL": 0.309, "lead1_rouge1": 0.3216, "lead1_rouge2": 0.2417, "lead1_rougeL": 0.2912}}

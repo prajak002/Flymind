@@ -1,0 +1,13 @@
+[Mon Dec 14 11:28:48 UTC 2026] start s-flyformer-2
+[Mon Dec 14 11:28:48 UTC 2026] start s-flyformer-1
+[Mon Dec 14 11:28:48 UTC 2026] start s-flyformer-1-shuffled
+[Mon Dec 14 11:28:48 UTC 2026] start s-transformer-5L
+[Mon Dec 14 11:58:42 UTC 2026] pretrain s-transformer-5L exit 0
+[Mon Dec 14 11:59:02 UTC 2026] eval s-transformer-5L exit 0
+[Mon Dec 14 12:45:13 UTC 2026] pretrain s-flyformer-2 exit 0
+[Mon Dec 14 12:45:51 UTC 2026] eval s-flyformer-2 exit 0
+[Mon Dec 14 12:46:02 UTC 2026] pretrain s-flyformer-1-shuffled exit 0
+[Mon Dec 14 12:46:37 UTC 2026] eval s-flyformer-1-shuffled exit 0
+[Mon Dec 14 12:47:12 UTC 2026] pretrain s-flyformer-1 exit 0
+[Mon Dec 14 12:47:31 UTC 2026] eval s-flyformer-1 exit 0
+[Mon Dec 14 12:47:31 UTC 2026] ALL DONE

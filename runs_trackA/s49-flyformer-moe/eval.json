@@ -1,0 +1,16 @@
+{
+  "stage": "pretrain",
+  "checkpoint": "runs_trackA/s49-flyformer-moe/pretrain/final.pt",
+  "perplexity": {
+    "fineweb": 878.557003646935,
+    "dolma": 892.0410055365343,
+    "pmc": 482.8596053406851,
+    "sangraha": 9.154891561909087
+  },
+  "samples": {
+    "The history of India": " and traits of nature of 166 min.\n\nIn the primary study time, we no years that of the order to faces data were found that in the 1- Pathology 573%, and 550% of the second-treated, in the years of the",
+    "भारत की राजधानी": " करने के संग्ष्पर अधिकेलपना पैपने दौपौर का लिए मारित",
+    "Symptoms of iron-deficiency anaemia include": " a strong data on the first risk of a decrease in the pressure. Theunderation of theी}Dif~1~3~ is a negative in particular. We have been reported that the Africanूfig\"} and the best of the group of the cytokines of theTrans, the two",
+    "प्रकाश संश्लेषण को सरल शब्दों में समझाइए।": " प्रतिया स्ट्री नात के लगिंच की अधिताय वोग पदर्पाल में म"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "stage": "pretrain",
+  "checkpoint": "runs_300m/s-flyformer-1/pretrain/final.pt",
+  "perplexity": {
+    "fineweb": 351.65571193517286,
+    "dolma": 454.8628644808518,
+    "pmc": 92.29071078346352,
+    "sangraha": 7.689070845394795
+  },
+  "samples": {
+    "The history of India": " has been examined in Italy, and then they are the most common to prepare for each vaccine. While the fat is the last, it is the first to learn more for a higher risk of disease, the application of its \"pathogenic\" for the three types ofो host, which are many of",
+    "भारत की राजधानी": " की एमालया का जाता है। इस शिक्त्रों की मान्वरू करने पर बदलपाय रहनी",
+    "Symptoms of iron-deficiency anaemia include": " genes encoding either p53, stem cell, or stem cells, as well as not yet independent, which may include their role in the immune response. In our study, we found that the results of the plasma membrane-bound region of both N40 and p53 macrophage cells,",
+    "प्रकाश संश्लेषण को सरल शब्दों में समझाइए।": " वहीं जो ने वाले वाले वाले खाली पर लिये इलाकी को विदा किया गया ह"
+  }
+}

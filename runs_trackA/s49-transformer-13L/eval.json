@@ -1,0 +1,16 @@
+{
+  "stage": "pretrain",
+  "checkpoint": "runs_trackA/s49-transformer-13L/pretrain/final.pt",
+  "perplexity": {
+    "fineweb": 813.8273186146914,
+    "dolma": 812.4429131855206,
+    "pmc": 424.05591315872783,
+    "sangraha": 9.746765160960125
+  },
+  "samples": {
+    "The history of India": " of the level of nodes. The four system required for how to the mock of the Sweden of the following little costs to 137,0, it should be able to the patient or 2015. With the 4100°C and their time.\n\n",
+    "भारत की राजधानी": " श्र्ट इसिका सछाल ले और भीलागों के दिली हैं। गह सराडा",
+    "Symptoms of iron-deficiency anaemia include": " a local-reported an work.\n\n\nTExpllow-199.275.\n\n-------------------------------\nThe record of any tract-changing story, The variety of the same size is possible to look on the target body and thus it's pre- “L. 1",
+    "प्रकाश संश्लेषण को सरल शब्दों में समझाइए।": "\n वामां के याह अगुपटी से हुए। में लागे से जाभा, बलाश �"
+  }
+}
