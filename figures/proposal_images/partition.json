@@ -1,0 +1,157 @@
+{
+ "modularity": 0.579,
+ "brains": [
+  {
+   "name": "Visual",
+   "anatomy": "optic lobe",
+   "pops": [
+    2,
+    20,
+    21,
+    23,
+    30,
+    33,
+    36,
+    39,
+    49,
+    55,
+    59,
+    60,
+    63
+   ],
+   "n_pops": 13,
+   "neurons": 105650,
+   "sensory": 1,
+   "descending": 0
+  },
+  {
+   "name": "Sensorimotor",
+   "anatomy": "VNC sensory + intrinsic",
+   "pops": [
+    0,
+    1,
+    4,
+    7,
+    8,
+    9,
+    10,
+    13,
+    14,
+    16,
+    24,
+    27,
+    29,
+    38,
+    44,
+    46,
+    47,
+    52,
+    57
+   ],
+   "n_pops": 19,
+   "neurons": 21317,
+   "sensory": 6,
+   "descending": 4
+  },
+  {
+   "name": "Central",
+   "anatomy": "CX + mushroom body + AL",
+   "pops": [
+    3,
+    18,
+    19,
+    22,
+    26,
+    28,
+    34,
+    41,
+    42,
+    43,
+    48,
+    50,
+    51,
+    53,
+    54,
+    56
+   ],
+   "n_pops": 16,
+   "neurons": 22305,
+   "sensory": 1,
+   "descending": 0
+  },
+  {
+   "name": "Premotor",
+   "anatomy": "descending + ascending",
+   "pops": [
+    6,
+    11,
+    15,
+    17,
+    32,
+    35,
+    37,
+    58,
+    61
+   ],
+   "n_pops": 9,
+   "neurons": 9556,
+   "sensory": 1,
+   "descending": 3
+  },
+  {
+   "name": "Hub",
+   "anatomy": "central-brain intrinsic",
+   "pops": [
+    5,
+    12,
+    25,
+    31,
+    40,
+    45,
+    62
+   ],
+   "n_pops": 7,
+   "neurons": 7872,
+   "sensory": 1,
+   "descending": 1
+  }
+ ],
+ "routing_prior": [
+  [
+   0.935,
+   0.002,
+   0.023,
+   0.02,
+   0.02
+  ],
+  [
+   0.004,
+   0.845,
+   0.055,
+   0.031,
+   0.065
+  ],
+  [
+   0.02,
+   0.035,
+   0.801,
+   0.056,
+   0.087
+  ],
+  [
+   0.072,
+   0.141,
+   0.06,
+   0.701,
+   0.027
+  ],
+  [
+   0.13,
+   0.105,
+   0.104,
+   0.049,
+   0.613
+  ]
+ ],
+ "within_brain_share": 0.802
+}
