@@ -23,7 +23,7 @@ fm.main()
 a = box["a"]
 dev = torch.device(device)
 tok = fm.load_tokenizer()
-g = fm.load_graph(a) if a.arch in ("colony", "moe", "flyformer", "flymind5") else None
+g = fm.load_graph(a) if a.arch in ("colony", "moe", "flyformer", "flymind5", "flyslice") else None
 torch.manual_seed(0)
 model = getattr(fm, fm.ARCHS[a.arch])(g, a, len(tok)).to(dev)
 params = sum(p.numel() for p in model.parameters())
