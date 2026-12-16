@@ -71,14 +71,22 @@ def meta(d):
 
 rows = []          # dicts, one per run
 seen = set()
+exitcode = {}      # run folder -> pretrain exit code, from the batch status logs
+for log, prefix in (("status_f5.log", "runs_f5"), ("status_fs.log", "runs_fs")):
+    for name, rc in re.findall(r"done (\S+) pretrain exit (\d+)", data["status"].get(log, "")):
+        exitcode[f"{prefix}/{name}"] = int(rc)
+FAILED_NOTE = "pretrain stopped when the box disk filled up (2026-12-15 22:23 UTC); any partial numbers are discarded; rerun needed"
 for r in data["rows"]:
     mt = meta(r["dir"])
     if mt is None:
         continue
     seen.add(r["dir"])
     st, bpb, ppl, probe = r["stats"] or {}, r["bpb"] or {}, r["ppl"] or {}, r["probe"] or []
-    done = bool(st) and bool(ppl)
-    note = []
+    failed = exitcode.get(r["dir"], 0) != 0
+    done = bool(st) and bool(ppl) and not failed
+    note = [FAILED_NOTE] if failed else []
+    if failed:
+        bpb, ppl, probe, st = {}, {}, [], {}
     if not done and r.get("step"):
         note.append(f"training step {r['step'][0]} of {r['step'][1]} at {stamp}")
     if r.get("traceback"):
@@ -86,7 +94,7 @@ for r in data["rows"]:
     if r.get("nan"):
         note.append("log mentions NaN")
     last = probe[-1] if probe else {}
-    rows.append(dict(status="Completed" if done else "Running", family=mt[0], model=mt[1], setting=mt[2], seed=mt[3],
+    rows.append(dict(status="Completed" if done else ("Failed" if failed else "Running"), family=mt[0], model=mt[1], setting=mt[2], seed=mt[3],
                      protocol=mt[4], tokens=(st.get("tokens") or 0) / 1e6 or None, params=(st.get("params") or 0) / 1e6 or None,
                      bpb=[bpb.get(k) for k in ("fineweb", "dolma", "pmc", "sangraha")],
                      ppl=[ppl.get(k) for k in ("fineweb", "dolma", "pmc", "sangraha")],
@@ -101,9 +109,10 @@ for prefix, table, fam, model, order in (("runs_f5", F5, "FlyMind-5 gates and ab
         for s in (1234, 2, 3):
             d = f"{prefix}/{v}-s{s}"
             if d not in seen:
-                rows.append(dict(status="Queued", family=fam, model=model, setting=table[v], seed=s, protocol=TRACK, tokens=None,
+                bad = exitcode.get(d, 0) != 0
+                rows.append(dict(status="Failed" if bad else "Queued", family=fam, model=model, setting=table[v], seed=s, protocol=TRACK, tokens=None,
                                  params=None, bpb=[None] * 4, ppl=[None] * 4, nll=None, f1=None, tps=None, gpu=None, hours=None,
-                                 folder=d, note="launched script is running; this run starts when its lane reaches it"))
+                                 folder=d, note=FAILED_NOTE if bad else "launched script is running; this run starts when its lane reaches it"))
 
 # v0.1.0 benchmark (October plan architectures), from the repository
 for c in csv.DictReader(open(os.path.join(ROOT, "results", "10m-benchmark", "v0.1.0", "summary.csv"), encoding="utf-8")):
@@ -131,7 +140,7 @@ for model, setting, seeds, why in PROPOSED:
                      tokens=None, params=None, bpb=[None] * 4, ppl=[None] * 4, nll=None, f1=None, tps=None, gpu=None, hours=None,
                      folder="", note=why))
 
-order = {"Completed": 0, "Running": 1, "Queued": 2, "Proposed": 3}
+order = {"Completed": 0, "Running": 1, "Failed": 2, "Queued": 3, "Proposed": 4}
 fam_order = ["Baselines", "FlyFormer-S (sliced stream)", "FlyMind-5 gates and ablations", "FlyFormer-2", "Topology control",
              "FlyFormer benchmark", "300M-token scale run", "FlyFormer first benchmark", "October plan architectures (v0.1.0)",
              "Next runs (proposed, not approved)"]
@@ -143,7 +152,7 @@ H = Font(name=ARIAL, bold=True, color="FFFFFF", size=10)
 B = Font(name=ARIAL, size=10)
 BB = Font(name=ARIAL, size=10, bold=True)
 HF = PatternFill("solid", fgColor="1F3864")
-FILL = {"Completed": "E2EFDA", "Running": "FFF2CC", "Queued": "DDEBF7", "Proposed": "EDEDED"}
+FILL = {"Completed": "E2EFDA", "Running": "FFF2CC", "Failed": "F8CBAD", "Queued": "DDEBF7", "Proposed": "EDEDED"}
 thin = Side(style="thin", color="BFBFBF")
 BOX = Border(left=thin, right=thin, top=thin, bottom=thin)
 WRAP = Alignment(wrap_text=True, vertical="top")
@@ -239,6 +248,7 @@ notes = ["Reading notes",
          "Tokens/s and wall-clock hours of the Dec 15 runs were measured with 3 to 6 jobs sharing one H200, so they are not a speed comparison.",
          "The transformer mean for Track A uses seeds 1234, 2 and 3 from runs_trackA and runs_g2.",
          "FlyFormer-S counts 49.5M stored parameters, of which the wiring masks hold 3.5M at zero (45.9M can change).",
+         "FlyFormer-S dense state has no wiring mask, so all 49.5M of its parameters can change (3.3M more than the transformer).",
          "One-brain FlyMind-5 has 47.0M parameters and the no-router model 43.2M, against 47.9M for the full model.",
          "The 88M GRU is one seed and not size-matched; its Hindi bits/byte (0.999) has not been verified."]
 for k, t in enumerate(notes):
@@ -360,6 +370,7 @@ items = [("FlyMind run tracker", ""), ("Data collected", stamp + " from /workspa
          ("Running", "Training now; the Notes column gives the step reached when the data was collected."),
          ("Queued", "Part of a script that is already running on the box; starts automatically."),
          ("Proposed", "Suggested next run. Not approved and not scheduled."),
+         ("Failed", "Stopped before the end of training; no results are reported for it."),
          ("", ""), ("Columns", ""),
          ("Bits/byte", "Held-out cross-entropy in bits per UTF-8 byte. Lower is better. Comparable across tokenizers."),
          ("Perplexity", "Held-out token perplexity. Depends on the tokenizer, so compare only inside one protocol."),
@@ -370,13 +381,13 @@ items = [("FlyMind run tracker", ""), ("Data collected", stamp + " from /workspa
          ("", ""), ("Protocols", ""),
          ("Track A", TRACK + ". Batch 4 x 512 tokens, 4,882 steps, lr 1e-3."),
          ("Qwen 10M", QWEN + "."), ("300M", M300 + "."), ("v0.1.0", V010 + ". Bits/byte was not recorded."),
-         ("", ""), ("Colours", "Green = completed, yellow = running, blue = queued, grey = proposed.")]
+         ("", ""), ("Colours", "Green = completed, yellow = running, red = failed, blue = queued, grey = proposed.")]
 for i, (a, b) in enumerate(items, 1):
     ca, cb = lg.cell(i, 1, a), lg.cell(i, 2, b)
     ca.font = Font(name=ARIAL, bold=True, size=14 if i == 1 else 10)
     cb.font = B
     cb.alignment = WRAP
-for i, s in ((6, "Completed"), (7, "Running"), (8, "Queued"), (9, "Proposed")):
+for i, s in ((6, "Completed"), (7, "Running"), (8, "Queued"), (9, "Proposed"), (10, "Failed")):
     lg.cell(i, 1).fill = PatternFill("solid", fgColor=FILL[s])
 
 os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
