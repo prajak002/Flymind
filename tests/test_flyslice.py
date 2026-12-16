@@ -90,7 +90,7 @@ def test_fresh_model_starts_as_the_transformer():
         assert torch.allclose(t.run(ids, reset)[0], s.run(ids, reset)[0], atol=1e-5)
 
 
-@pytest.mark.parametrize("kw", [dict(), dict(fs_io="strict"), dict(fs_mask="dense"), dict(fs_state=0)])
+@pytest.mark.parametrize("kw", [dict(), dict(fs_io="strict"), dict(fs_mask="dense"), dict(fs_mask="prior"), dict(fs_state=0)])
 def test_causal_and_document_blocked(kw):
     m = model(**kw)
     ids, reset = batch(T=48, resets=(0, 20))
@@ -122,6 +122,21 @@ def test_state_follows_the_wiring():
     changed = np.array([d[pidx == p].max() > 1e-7 for p in range(64)])
     allowed = pg["mask"][:, src] | (np.arange(64) == src)
     assert changed[src] and not changed[~allowed].any() and changed[allowed].sum() > 1
+
+
+def test_prior_is_dense_but_starts_from_the_wiring():
+    """--fs-mask prior: every connection is open, real synapses start stronger than non-synapses; dense starts flat."""
+    pg = pop_graph()
+    sub = fm.subcircuits(pg["roles"], classes())
+    pidx = np.repeat(np.arange(64), fm.slice_widths(D, np.where(np.isin(sub, ("sensory", "descending")), 4.0, 1.0)))
+    real = (np.asarray(pg["mask"], bool) | np.eye(64, dtype=bool))[np.ix_(pidx, pidx)]
+    gain = lambda b: (0.1 + 4.9 * torch.sigmoid(b.rho)).detach().numpy()
+    pri, den = model(fs_mask="prior").blocks[0], model(fs_mask="dense").blocks[0]
+    assert float(pri.M.min()) == 1.0 and float(den.M.min()) == 1.0
+    g = gain(pri)
+    assert g[real].mean() > 3 * g[~real].mean() and abs(g[~real].mean() - 0.11) < 0.01
+    assert np.allclose(gain(den), gain(den).flat[0], atol=1e-4)
+    assert (pri.sign.numpy()[real] < 0).any() and (pri.sign.numpy()[~real] > 0).all()
 
 
 def test_path_integrated_position():

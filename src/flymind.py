@@ -1932,6 +1932,10 @@ class FlySlice(TiedLMMixin, nn.Module):
         dale = np.where(np.eye(P, dtype=bool), 1.0, np.asarray(pg["dale"], np.float64))
         if a.fs_mask == "dense":
             rel, dale = np.ones((P, P)), np.ones((P, P))
+        if a.fs_mask == "prior":     # wiring as a prior: every connection trainable, real synapses start at their strength
+            rel = np.where(pm, rel, 0.11)                                        # and Dale sign, the rest at the weakest
+            dale = np.where(pm, dale, 1.0)
+            pm = np.ones((P, P), bool)
         ex = lambda m: m[np.ix_(pidx, pidx)]
         dims = lambda *names: np.where(np.isin(sub[pidx], names))[0]
         self.cfg = {k: getattr(a, k) for k in ("arch", "d_emb", "layers", "mlp_mult", "pops", "syn_k", "min_syn", "wiring",
@@ -3068,7 +3072,8 @@ def main():
     g.add_argument("--fs-dan", type=int, default=1, help="0 = no dopamine gain on the attention heads")
     g.add_argument("--fs-io", choices=["full", "strict"], default="full",
                    help="strict: tokens enter only sensory slices, logits are read only from descending slices")
-    g.add_argument("--fs-mask", choices=["real", "dense"], default="real", help="dense: state path ignores the wiring (control)")
+    g.add_argument("--fs-mask", choices=["real", "dense", "prior"], default="real",
+                   help="dense: state path ignores the wiring (control); prior: dense, initialised from the wiring")
     g.add_argument("--fs-wide", type=float, default=4.0, help="slice width of sensory and descending populations relative to the others")
     g.add_argument("--fs-gates", choices=["learned", "fixed"], default="learned", help="fixed: synapse strengths stay at the measured values")
     g = ap.add_argument_group("flymind-5 (five state-space brains + hierarchical population attention)")

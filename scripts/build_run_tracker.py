@@ -33,6 +33,9 @@ F5 = {"real": "Full model, real wiring", "shuf": "Shuffled wiring", "rand": "Ran
 FS = {"real": "Full model, real wiring", "shuf": "Shuffled wiring", "nostate": "No recurrent state",
       "dense": "Dense state (wiring ignored)", "strict": "Strict encoder / decoder slices",
       "lean": "Lean MLP (stored parameters = transformer)"}
+KD = {"fs-real": ("FlyFormer-S", "Real wiring + distillation from SmolLM2-1.7B"),
+      "fs-shuf": ("FlyFormer-S", "Shuffled wiring + distillation from SmolLM2-1.7B"),
+      "t5": ("Transformer 5L", "Matched baseline + distillation from SmolLM2-1.7B")}
 FIXED = {
     "runs_trackA/s49-flyformer-ff": ("FlyFormer benchmark", "FlyFormer-FF", "Real wiring", 1234, TRACK),
     "runs_trackA/s49-flyformer-moe": ("FlyFormer benchmark", "FlyFormer-MoE", "Mixture-of-experts population MLP", 1234, TRACK),
@@ -56,6 +59,7 @@ PATTERNS = [
     (r"runs_g2/t5-s(\d+)$", lambda m: ("Baselines", "Transformer 5L", "Matched baseline", int(m[1]), TRACK)),
     (r"runs_g2b/cxall-s(\d+)$", lambda m: ("FlyFormer-2", "FlyFormer-2", "Central-complex output broadcast to all populations", int(m[1]), TRACK)),
     (r"runs_g3/ff2-s(\d+)$", lambda m: ("FlyFormer-2", "FlyFormer-2", "Central-complex mixer + mushroom-body memory", int(m[1]), TRACK)),
+    (r"runs_kd/(fs-real|fs-shuf|t5)-kd-s(\d+)$", lambda m: ("Pretraining distillation", KD[m[1]][0], KD[m[1]][1], int(m[2]), TRACK)),
 ]
 
 
@@ -72,9 +76,10 @@ def meta(d):
 rows = []          # dicts, one per run
 seen = set()
 exitcode = {}      # run folder -> pretrain exit code, from the batch status logs
-for log, prefix in (("status_f5.log", "runs_f5"), ("status_fs.log", "runs_fs")):
+for log, prefix in (("status_f5.log", "runs_f5"), ("status_fs.log", "runs_fs"), ("status_kd.log", "runs_kd"),
+                    ("status_rerun.log", "")):                          # later logs (reruns) override earlier ones
     for name, rc in re.findall(r"done (\S+) pretrain exit (\d+)", data["status"].get(log, "")):
-        exitcode[f"{prefix}/{name}"] = int(rc)
+        exitcode[f"{prefix}/{name}" if prefix else name] = int(rc)
 FAILED_NOTE = "pretrain stopped when the box disk filled up (2026-12-15 22:23 UTC); any partial numbers are discarded; rerun needed"
 for r in data["rows"]:
     mt = meta(r["dir"])
@@ -141,7 +146,7 @@ for model, setting, seeds, why in PROPOSED:
                      folder="", note=why))
 
 order = {"Completed": 0, "Running": 1, "Failed": 2, "Queued": 3, "Proposed": 4}
-fam_order = ["Baselines", "FlyFormer-S (sliced stream)", "FlyMind-5 gates and ablations", "FlyFormer-2", "Topology control",
+fam_order = ["Baselines", "FlyFormer-S (sliced stream)", "FlyMind-5 gates and ablations", "Pretraining distillation", "FlyFormer-2", "Topology control",
              "FlyFormer benchmark", "300M-token scale run", "FlyFormer first benchmark", "October plan architectures (v0.1.0)",
              "Next runs (proposed, not approved)"]
 rows.sort(key=lambda r: (fam_order.index(r["family"]), r["model"], r["setting"], order[r["status"]], str(r["seed"])))
