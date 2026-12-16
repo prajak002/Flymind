@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FlyMind demo prompter</title>
+<meta name="claude:search" content="A teleprompter and run sheet for a recorded team demo of FlyMind, a language model wired like the fruit-fly brain. Each step says what to click and what to say, with large type, a section timer, next and back controls and a cheat sheet of likely questions. Clean, light and readable, like a speaker's notes app.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#fff;--bg2:#f7f5f9;--line:#e4dee9;--ink:#16131c;--mute:#5f5869;--mag:#c2185b;--cy:#0b6e99;--fs:28px}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;line-height:1.08;margin:0}
+header{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:12px max(4vw,16px);border-bottom:1px solid var(--line)}
+header h1{font-size:20px;margin-right:auto}
+button,a.btn{font:inherit;font-size:15px;color:var(--ink);background:var(--bg2);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+button.pri{background:var(--mag);border-color:var(--mag);color:#fff;font-weight:600}
+:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
+#clock{font:600 18px "Space Grotesk";font-variant-numeric:tabular-nums}
+#clock span{color:var(--mute);font:500 14px Inter}
+#bar{height:5px;background:var(--bg2)}#bar i{display:block;height:100%;background:var(--mag);width:0}
+main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,19em);gap:0}
+#card{padding:clamp(18px,3vw,40px) max(4vw,16px);overflow:auto}
+#meta{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:baseline;color:var(--mute);font-size:15px;margin-bottom:10px}
+#meta b{color:var(--mag);font-weight:600}
+#title{font-size:clamp(28px,3.4vw,44px);margin-bottom:18px}
+.do{background:#eaf4f9;border:1px solid #cfe6f0;border-radius:14px;padding:12px 16px;margin-bottom:18px;font-size:17px}
+.do b{color:var(--cy)}
+.do ul{margin:.3em 0 0;padding-left:1.2em}
+#say{font-size:var(--fs);line-height:1.45;max-width:38em}
+#say p{margin:0 0 .7em}
+#say em{font-style:normal;color:var(--mag);font-weight:600}
+#nextUp{margin-top:20px;color:var(--mute);font-size:15px}
+aside{border-left:1px solid var(--line);background:var(--bg2);padding:16px;overflow:auto}
+aside h3{font-size:16px;margin:4px 0 8px}
+#toc{list-style:none;margin:0 0 18px;padding:0;display:flex;flex-direction:column;gap:3px}
+#toc button{width:100%;justify-content:space-between;background:transparent;border-color:transparent;min-height:40px;text-align:left;font-size:14.5px}
+#toc button.on{background:#fff;border-color:var(--line);font-weight:600}
+#toc button.done{color:var(--mute)}
+#toc small{color:var(--mute);font-variant-numeric:tabular-nums}
+.tips{font-size:14px;color:var(--mute)}
+.tips li{margin-bottom:6px}
+details{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin-bottom:6px;font-size:14.5px}
+summary{cursor:pointer;font-weight:600;min-height:28px}
+footer{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px max(4vw,16px);border-top:1px solid var(--line)}
+footer .sp{margin-left:auto;color:var(--mute);font-size:14px}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}aside{border-left:0;border-top:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<header>
+  <h1>FlyMind demo prompter</h1>
+  <span id="clock">0:00 <span>of about 11 min</span></span>
+  <button id="tgo" type="button" class="pri">Start timer</button>
+  <button id="treset" type="button">Reset</button>
+  <button id="fsm" type="button" aria-label="Smaller text">A−</button>
+  <button id="fsp" type="button" aria-label="Larger text">A+</button>
+</header>
+<div id="bar"><i></i></div>
+<main>
+  <section id="card" aria-live="polite">
+    <div id="meta"></div>
+    <h2 id="title"></h2>
+    <div class="do" id="do"></div>
+    <div id="say"></div>
+    <div id="nextUp"></div>
+  </section>
+  <aside>
+    <h3>Run sheet</h3>
+    <ol id="toc"></ol>
+    <h3>Before you record</h3>
+    <ul class="tips">
+      <li>Open the results page: <a href="https://claude.ai/artifact/Hzu7fVxSwRv4KswYVtCGn1">FlyMind brain trace</a>.</li>
+      <li>Open the app at http://127.0.0.1:8501 and enter the token before recording, so it never appears on screen. Run one task in each tab once so the models are warm.</li>
+      <li>In the app sidebar, choose both models.</li>
+      <li>Keep this prompter on a second screen or your phone.</li>
+      <li>Record with Snipping Tool (Win + Shift + R, turn the microphone on) or Xbox Game Bar (Win + Alt + R).</li>
+      <li>Keys: right arrow or space = next, left arrow = back, T = timer.</li>
+    </ul>
+    <h3>If someone asks</h3>
+    <div id="qa"></div>
+  </aside>
+</main>
+<footer>
+  <button id="prev" type="button">Back</button>
+  <button id="next" type="button" class="pri">Next</button>
+  <span class="sp" id="pos"></span>
+</footer>
+<script>
+{
+const S=[
+ {t:"Opening",sec:40,where:"Results page, top",
+  do:["Show the title and the three numbers at the top right."],
+  say:["Hi everyone. In the next ten minutes I'll show you <em>FlyMind</em>: language models whose computation is forced to run through the wiring of a real brain, the male fruit-fly central nervous system.",
+       "The question is simple: does real brain wiring help a model understand language? I'll show the results first, then what happens inside the model, then a live app you can try yourselves."]},
+ {t:"How we test it",sec:60,where:"Results page, top",
+  do:["Stay on the top of the page."],
+  say:["The connectome has about <em>166,700 neurons</em>. We group them into <em>64 populations</em> and keep the 521 strongest real connections between them.",
+       "Every result is checked against two controls. One: the same model with the wiring <em>shuffled</em> at random. If real wiring matters, shuffled should be worse. Two: a normal <em>transformer of the same size</em>, trained the same way.",
+       "And each number is a mean of <em>three seeds</em>. Runs differ by about 1.5 percent by chance alone, so smaller gaps are noise."]},
+ {t:"Result 1: a tie with the transformer",sec:70,where:"Results page → Benchmark results",
+  do:["Click <b>Benchmark results</b> in the top row.","Point at the bar chart: magenta = fly wiring, grey = shuffled, blue = transformer."],
+  say:["Lower is better here. Our best model, <em>FlyFormer-S</em>, scores 2.108 bits per byte. The size-matched transformer scores 2.116. That's a <em>tie</em>, and it's the first fly model that matches a transformer.",
+       "But here's the honest part: the <em>shuffled</em> wiring scores 2.114, the same. And a version that ignores the wiring entirely is the best of all, at 2.084. So at this scale, the real wiring is not what makes it work."]},
+ {t:"Result 2: FlyMind-5 and scale",sec:70,where:"Results page → Benchmark results",
+  do:["Point at the FlyMind-5 rows at the bottom of the chart, then the +6.6% card."],
+  say:["Our five-brain model, <em>FlyMind-5</em>, is about 4 percent behind the transformer. Its shuffled control is 2.4 percent worse, which is the clearest wiring effect we've seen. But that control also changes how the brain is split into five parts, so we can't yet credit the wiring alone.",
+       "Splitting into five brains and the router between them add nothing measurable.",
+       "With more data the gap grows: <em>3.4 percent</em> behind at 10 million tokens, <em>6.6 percent</em> at 300 million. That's one seed, so it's a signal, not a conclusion."]},
+ {t:"Result 3: clinical tasks and cost",sec:60,where:"Results page → Clinical tasks and Cost cards",
+  do:["Point at the clinical table, then the cost bars."],
+  say:["We fine-tuned both models on public clinical data. The transformer is ahead on every task: ICD coding, specialty, sentiment and summaries. A simple TF-IDF baseline beats both on ICD coding.",
+       "And the fly model is slower: about <em>5 times</em> slower than the transformer for FlyFormer-S, and <em>12 times</em> for FlyMind-5."]},
+ {t:"Inside the brain: input",sec:60,where:"Results page → Inside the brain",
+  do:["Scroll to the top. Press <b>Back</b> to stage 1 if needed, then <b>Play</b>.","Let it run through Tokens, Embedding and Sensory input."],
+  say:["Now let's watch the model read a real public clinical case. Everything you see is recorded from the real model, not an illustration.",
+       "The note is cut into tokens, each token becomes a vector, and here's the brain part: the vector enters <em>only through the 10 sensory populations</em>, just as a fly's world arrives only through its sense organs."]},
+ {t:"Inside the brain: the hops",sec:70,where:"Results page → Hop stages",
+  do:["Pause on a hop. Click one token in the token row to follow it."],
+  say:["Then come <em>nine synaptic hops</em>. In each hop, every population first looks back at earlier words; that's the triangle heatmap. Then populations talk to each other <em>only along real connections</em>; those are the arcs, brighter where the attention is stronger.",
+       "On the right you can see which populations are busiest for the token I picked."]},
+ {t:"Inside the brain: output",sec:60,where:"Results page → Readout, Task heads, Decoding",
+  do:["Press <b>Next</b> through Readout, Task heads and Decoding.","On Task heads, click an ICD button to show where it looked."],
+  say:["After nine hops, only the <em>descending neurons</em>, the ones that drive behaviour in a real fly, are read out.",
+       "Each task has its own head that decides which words matter. Here's where the ICD head looked. And for the summary, the model writes one token at a time; you can see the five candidates it was choosing between."]},
+ {t:"What it produced and vector memory",sec:55,where:"Results page → What it produced, Vector memory",
+  do:["Scroll to <b>What it produced</b>, then <b>Vector memory</b>."],
+  say:["On this case FlyFormer finds hypertension, I10, and R69, which are in the gold list, but its top code, K52, is not. The transformer ranks more gold codes near the top.",
+       "Below, each note is stored as a vector in an open-source <em>FAISS</em> index of about 1,900 public notes, and we can find similar cases. As a specialty sorter, the fly embedding scores 79.5 percent and the transformer 82.1. That's within about two notes."]},
+ {t:"Live app: sentiment",sec:50,where:"App at 127.0.0.1:8501 → Sentiment",
+  do:["Switch to the app. Both models selected in the sidebar.","Pick an example or type a sentence of your own, then <b>Analyse sentiment</b>."],
+  say:["Now the app, which anyone on the team can use. Sentiment first. Each model gives its answer, and the shading shows <em>which words it weighted</em>.",
+       "Read out what each model says. Note that this head was trained on film reviews, so short opinions work best."]},
+ {t:"Live app: summary and specialty",sec:60,where:"App → Summarize, then Clinical specialty",
+  do:["Summarize: keep the Radiology example, click <b>Summarize</b>.","Specialty: same example, click <b>Classify</b>."],
+  say:["This note is a Lexiscan nuclear heart scan. The transformer summarises it as a Lexiscan perfusion scan for chest pain, which is right. The fly model writes 'MRI brain for a given contrast', which is wrong. That's typical of the gap we measured.",
+       "On specialty, both models say Radiology with near certainty."]},
+ {t:"Live app: codes, search, brain",sec:70,where:"App → ICD-10, Similar notes, Brain view",
+  do:["ICD-10: click <b>Suggest codes</b>; the 'in gold' column marks correct codes.","Similar notes: click <b>Search</b>.","Brain view: click <b>Show brain activity</b>, move the hop slider."],
+  say:["ICD suggestions come with a check against the gold codes for this public case.",
+       "Similar notes searches the vector index; the neighbours vote on the specialty, which is an explainable second opinion.",
+       "And the brain view shows all 64 populations lighting up as the model reads your own text, hop by hop."]},
+ {t:"What it does not do yet",sec:40,where:"App → About tab",
+  do:["Open the <b>About</b> tab."],
+  say:["To be clear about the limits: only these four trained tasks work. Translation or question answering have no trained head. Summaries are good only on clinical notes. And on every held-out score so far, the transformer is ahead. This is a research prototype, not a medical tool."]},
+ {t:"Next steps",sec:60,where:"Results page → What it takes to work",
+  do:["Go back to the results page, click <b>What it takes to work</b>."],
+  say:["What's next, in order. First, rerun twelve runs we lost when the server disk filled up, including the fairest test of the tie. Second, separate the wiring effect from the five-brain split. Third, train at 50 and 300 million tokens to see if the gap really grows.",
+       "If the wiring starts to help, we fine-tune the best model on the clinical tasks and use the vector memory as a second opinion. If it doesn't, that's a clear negative result, which is also worth publishing."]},
+ {t:"Close",sec:25,where:"Results page",
+  do:["Stop on the top of the results page."],
+  say:["So: a fly-wired model can match a transformer of the same size, but so far the real wiring itself doesn't explain why. The app is open for you to try; I'll share the link and the access token separately. Thanks, happy to take questions."]}
+];
+const QA=[
+ ["Why a fly brain?","It's the only adult brain with a complete synapse-level wiring map of the whole central nervous system, so we can test real wiring against shuffled wiring exactly."],
+ ["Is it really the brain, or inspired by it?","The connection pattern between the 64 populations comes from the real male CNS connectome. Each population is a small learned network, so it's constrained by the wiring, not a neuron simulation."],
+ ["How sure are the numbers?","10M-token results are means of 3 seeds; runs vary by about 1.5% by chance. The 300M-token and clinical results are 1 seed each."],
+ ["Why is the transformer better?","We don't know yet. The dense version without the wiring does best, which suggests the constraint costs capacity at this scale. The next runs test that directly."],
+ ["What data was used?","Public data only: FineWeb-Edu, Dolma, PubMed Central and Sangraha for pretraining; SST-2, MTSamples and CodiEsp for tasks. No restricted clinical records."],
+ ["Can we use it on real patients?","No. It's a research prototype, and its ICD and summary quality is below a plain transformer and, for ICD, below TF-IDF."],
+ ["What is the vector database?","FAISS, Meta's open-source similarity search library. Each note is one 512-number vector from the model; search ranks by cosine similarity."],
+ ["Why is it slower?","Every token passes through 64 separate populations over 9 hops, which is harder for the GPU to batch than a transformer's few large matrix products."]
+];
+const $=s=>document.querySelector(s);
+let i=0,run=false,t0=0,acc=0,fs=28;
+try{i=Math.min(S.length-1,+localStorage.getItem("fm_demo_i")||0);fs=+localStorage.getItem("fm_demo_fs")||28}catch(e){}
+const total=S.reduce((a,s)=>a+s.sec,0);
+const mmss=x=>Math.floor(x/60)+":"+String(Math.floor(x%60)).padStart(2,"0");
+const startOf=k=>S.slice(0,k).reduce((a,s)=>a+s.sec,0);
+function render(){
+  const s=S[i];
+  $("#meta").innerHTML=`<b>Step ${i+1} of ${S.length}</b><span>${s.where}</span><span>about ${s.sec} s</span>`;
+  $("#title").textContent=s.t;
+  $("#do").innerHTML="<b>Do</b><ul>"+s.do.map(d=>`<li>${d}</li>`).join("")+"</ul>";
+  $("#say").innerHTML=s.say.map(p=>`<p>${p}</p>`).join("");
+  $("#nextUp").textContent=i<S.length-1?"Next: "+S[i+1].t:"Last step. Questions are in the panel.";
+  $("#pos").textContent=`Target at the start of this step: ${mmss(startOf(i))}`;
+  document.querySelectorAll("#toc button").forEach((b,k)=>{b.classList.toggle("on",k===i);b.classList.toggle("done",k<i)});
+  $("#bar i").style.width=((i+1)/S.length*100)+"%";
+  document.documentElement.style.setProperty("--fs",fs+"px");
+  try{localStorage.setItem("fm_demo_i",i);localStorage.setItem("fm_demo_fs",fs)}catch(e){}
+  $("#card").scrollTop=0;
+}
+function go(k){i=Math.max(0,Math.min(S.length-1,k));render()}
+function tick(){const el=acc+(run?(Date.now()-t0)/1000:0);$("#clock").innerHTML=`${mmss(el)} <span>of about ${Math.round(total/60)} min</span>`;$("#clock").style.color=el>startOf(i)+S[i].sec+20?"var(--mag)":""}
+function toggle(){if(run){acc+=(Date.now()-t0)/1000;run=false}else{t0=Date.now();run=true}$("#tgo").textContent=run?"Pause timer":"Start timer"}
+$("#toc").innerHTML=S.map((s,k)=>`<li><button type="button" data-k="${k}"><span>${k+1}. ${s.t}</span><small>${mmss(startOf(k))}</small></button></li>`).join("");
+document.querySelectorAll("#toc button").forEach(b=>b.onclick=()=>go(+b.dataset.k));
+$("#qa").innerHTML=QA.map(([q,a])=>`<details><summary>${q}</summary><p style="margin:.4em 0 0">${a}</p></details>`).join("");
+$("#next").onclick=()=>go(i+1);$("#prev").onclick=()=>go(i-1);
+$("#tgo").onclick=toggle;$("#treset").onclick=()=>{acc=0;run=false;$("#tgo").textContent="Start timer";tick()};
+$("#fsm").onclick=()=>{fs=Math.max(18,fs-2);render()};$("#fsp").onclick=()=>{fs=Math.min(48,fs+2);render()};
+document.addEventListener("keydown",e=>{if(e.target.closest("input,textarea,select"))return;
+  if(e.key==="ArrowRight"||e.key===" "){e.preventDefault();go(i+1)}else if(e.key==="ArrowLeft"){go(i-1)}else if(e.key==="t"||e.key==="T"){toggle()}});
+render();tick();setInterval(tick,500);
+}
+</script>
+</body>
+</html>

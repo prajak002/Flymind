@@ -165,6 +165,22 @@ class TiedLMMixin:
             tot = tot + (checkpoint(part, *args, use_reentrant=False) if torch.is_grad_enabled() else part(*args))
         return tot
 
+    def token_kd(self, feats, t_logits, mask, temp=1.0, chunk=2048):
+        """Pretraining distillation: summed temp^2 * KL(teacher || student) over the masked tokens (Hinton et al. 2015)."""
+        from torch.utils.checkpoint import checkpoint
+        f = feats.reshape(-1, feats.shape[-1])
+        tl, m = t_logits.reshape(-1, t_logits.shape[-1]), mask.reshape(-1).float()
+        tot = f.new_zeros((), dtype=torch.float32)
+
+        def part(ff, tt, mm):
+            s = F.log_softmax(self.logits(ff).float() / temp, -1)
+            t = F.log_softmax(tt.float() / temp, -1)
+            return ((t.exp() * (t - s)).sum(-1) * mm).sum() * temp ** 2
+        for i in range(0, f.shape[0], chunk):
+            args = (f[i:i + chunk], tl[i:i + chunk], m[i:i + chunk])
+            tot = tot + (checkpoint(part, *args, use_reentrant=False) if torch.is_grad_enabled() else part(*args))
+        return tot
+
     def _init_head(self, vocab, D):
         self.D = D
         self.emb = nn.Embedding(vocab, D)
@@ -183,6 +199,30 @@ def segment_info(reset):
     seg = reset.cumsum(1)
     mask = (seg[:, :, None] == seg[:, None, :]) & (idx[None, :, None] >= idx[None, None, :])
     return pos, mask[:, None]
+
+
+class Teacher:
+    """Frozen pretrained causal LM that shares the student's tokenizer, for pretraining distillation.
+    It sees exactly the student's packed batch: document-blocked causal attention, positions restarting per document."""
+
+    def __init__(self, name, tok, dev):
+        from transformers import AutoModelForCausalLM, AutoTokenizer
+        probe = "The male fly CNS has 166,691 neurons. Patient denies chest pain. नमस्ते दुनिया <|endoftext|>"
+        ttok = AutoTokenizer.from_pretrained(name)
+        if ttok.encode(probe, add_special_tokens=False) != tok.encode(probe, add_special_tokens=False):
+            raise SystemExit(f"distillation teacher {name} does not share the student tokenizer {TOKENIZER}")
+        self.V = len(tok)
+        self.m = AutoModelForCausalLM.from_pretrained(name, dtype=torch.bfloat16, attn_implementation="sdpa").to(dev).eval()
+        for p in self.m.parameters():
+            p.requires_grad_(False)
+        if self.m.config.vocab_size < self.V:
+            raise SystemExit(f"teacher vocab {self.m.config.vocab_size} < student vocab {self.V}")
+        log(f"distillation teacher {name}: {sum(p.numel() for p in self.m.parameters()):,} parameters (frozen, bf16)")
+
+    @torch.no_grad()
+    def logits(self, ids, reset):
+        pos, mask = segment_info(reset)
+        return self.m(input_ids=ids, attention_mask=mask, position_ids=pos, use_cache=False).logits[..., :self.V]
 
 
 class Attention(nn.Module):
@@ -2476,15 +2516,21 @@ def cmd_train(a, stage):
     milestones = sorted(float(x) for x in a.milestones.split(",") if x.strip()) if stage == "pretrain" else []
     if stage == "pretrain" and step0 == 0 and a.probe == "inline":
         probe_at(model, tok, a, dev, 0)                                  # random init: the "distil from scratch" baseline
+    teacher = Teacher(a.distill_teacher, tok, dev) if a.distill_teacher and stage == "pretrain" else None
+    kd = None
     model.train()
     for step in range(step0, steps):
         for micro_i in range(a.accum):
             x, y, r, m = (t.to(dev) for t in next(batches))
             with torch.autocast("cuda", dtype=torch.bfloat16, enabled=a.amp == "bf16"):
                 feats, _, lb = model.run(x, r)
-                nll = model.token_nll(feats.transpose(0, 1), y, m)
+                ff = feats.transpose(0, 1)
+                nll = model.token_nll(ff, y, m)
+                if teacher is not None:
+                    kd = model.token_kd(ff, teacher.logits(x, r), m, a.distill_temp)
             n_tok = m.sum().clamp_min(1)
-            loss = (nll / n_tok + a.lb_coef * lb) / a.accum
+            task = nll / n_tok if kd is None else (1 - a.distill_alpha) * nll / n_tok + a.distill_alpha * kd / n_tok
+            loss = (task + a.lb_coef * lb) / a.accum
             loss.backward()
             tok_seen += int(n_tok)
         if WORLD > 1:                                                    # manual all-reduce (model.run is a custom entry)
@@ -2506,6 +2552,7 @@ def cmd_train(a, stage):
             el = time.time() - t0
             lv = (nll / n_tok).item()
             log(f"{stage} step {step + 1}/{steps} loss {lv:.4f} ppl {math.exp(min(20, lv)):.1f} "
+                + (f"kd {(kd / n_tok).item():.4f} " if kd is not None else "") +
                 f"lb {lb.item():.3f} gnorm {float(gn):.2f} lr {sched.get_last_lr()[0]:.2e} "
                 f"{tok_seen * WORLD / max(el, 1e-9):,.0f} tok/s  ETA {(steps - step - 1) * el / max(1, step + 1 - step0) / 3600:.1f} h")
         if (step + 1) % a.save_every == 0:
@@ -2526,6 +2573,8 @@ def cmd_train(a, stage):
                    "layers": a.layers if a.arch in ("moe", "flyformer", "flymind5", "flyslice") else 0,
                    "preset": a.preset, "params": n_all, "steps": steps - step0,
                    "tokens": (steps - step0) * tps, "seconds": el, "tokens_per_s": (steps - step0) * tps / max(el, 1e-9),
+                   "distill_teacher": a.distill_teacher if teacher is not None else None,
+                   "distill_alpha": a.distill_alpha if teacher is not None else 0.0, "distill_temp": a.distill_temp,
                    "gpus": WORLD, "peak_gpu_gb": (torch.cuda.max_memory_allocated() / 1e9) if torch.cuda.is_available() else 0},
                   open(os.path.join(sd, "train_stats.json"), "w"), indent=2)
     if os.path.exists(latest) and RANK == 0:
@@ -3066,6 +3115,11 @@ def main():
     g.add_argument("--dolma-exclude", default="adult_content|stack_edu",
                    help="regex of Dolma 3 mix folders to skip (adult content, code-heavy)")
     g.add_argument("--milestones", default="1e8,1e9,3e9", help="processed-token checkpoints during pretraining")
+    g = ap.add_argument_group("pretraining distillation")
+    g.add_argument("--distill-teacher", default="",
+                   help="frozen HF causal LM with the student's tokenizer (smol49k: HuggingFaceTB/SmolLM2-1.7B); empty = off")
+    g.add_argument("--distill-alpha", type=float, default=0.5, help="loss = (1-alpha) CE + alpha temp^2 KL(teacher||student)")
+    g.add_argument("--distill-temp", type=float, default=1.0)
     g = ap.add_argument_group("teachability probe")
     g.add_argument("--probe", choices=["inline", "off"], default="inline",
                    help="inline = probe at token 0 and at every milestone during pretraining")
