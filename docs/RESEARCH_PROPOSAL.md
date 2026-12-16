@@ -13,7 +13,7 @@ Status: draft, 2026-12-16. Target: NeurIPS (main track) rather than ICML; a work
 | FlyFormer-S, dense state (wiring ignored) | 2.084 | 2.199 | 1.911 | 1.287 |
 | FlyFormer-S, real wiring + distillation | **2.030** | **2.136** | **1.840** | **1.358** |
 | FlyFormer-S, shuffled wiring + distillation | 2.033 | 2.138 | 1.851 | 1.371 |
-| Transformer 5L + distillation | running | running | running | running |
+| Transformer 5L + distillation (46.2M params; FlyFormer-S 49.5M) | 2.038 | 2.143 | 1.846 | 1.366 |
 
 Distillation: frozen teacher HuggingFaceTB/SmolLM2-1.7B (same 49k tokenizer), loss = 0.5 CE + 0.5 KL(teacher || student),
 temperature 1 (`--distill-teacher`, `scripts/run_distill_10m.sh`).
@@ -98,7 +98,7 @@ Every unit of the model belongs to a named cell type with a known neurotransmitt
 
 ## 5. Plan
 
-1. Finish the distillation batch (transformer 5L + distillation, 3 seeds) and add it to the run tracker.
+1. Done: distillation batch finished (2026-12-16); FlyFormer-S + distillation and Transformer 5L + distillation are within 0.4-0.6% (noise). Add it to the run tracker.
 2. `--fs-mask prior`, 3 seeds, against real / shuffled / dense: is the wiring better as a prior?
 3. Pilot for 3.1 (about one box-day): mushroom-body module on rare ICD-10 codes,
    real wiring vs degree-preserving rewired vs random expansion vs transformer, 5 seeds.

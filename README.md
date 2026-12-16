@@ -52,7 +52,7 @@ Seed spread at this budget is about 1.5%, so smaller gaps are not claimed.
 | Dense state, wiring ignored (control) | 2.084 | 2.199 | 1.911 | 1.287 |
 | **Real wiring + distillation** | **2.030** | **2.136** | **1.840** | **1.358** |
 | Shuffled wiring + distillation (control) | 2.033 | 2.138 | 1.851 | 1.371 |
-| Transformer 5L + distillation (control) | *running* | *running* | *running* | *running* |
+| Transformer 5L + distillation (control, 46.2M vs 49.5M params) | 2.038 | 2.143 | 1.846 | 1.366 |
 
 **Reading.** Distillation is a clear training win (every seed, every domain), but real and shuffled wiring stay within
 noise of each other, with or without a teacher, and the dense state beats the hard mask. The connectome's value has to
