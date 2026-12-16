@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FlyMind brain trace</title>
+<meta name="claude:search" content="An animated walkthrough of a language model wired like the fruit-fly connectome reading a clinical note: tokens become embeddings, enter sensory neuron populations, pass through nine hops of temporal and synaptic attention, leave through descending neurons and become ICD codes, a specialty, a tone and a generated summary. Below it sit nearest-note retrieval from a vector index, benchmark results against transformer controls, and the next experiments. Clean and light, with a large animated brain diagram.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#ffffff;--bg2:#f7f5f9;--bg3:#eeeaf2;--ink:#16131c;--mute:#5f5869;--line:#e4dee9;--mag:#c2185b;--cy:#0b6e99;--warn:#b3261e}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;line-height:1.08;margin:0}
+h1{font-size:clamp(30px,4.2vw,50px);font-weight:700;letter-spacing:-.015em}
+h2{font-size:clamp(26px,3vw,38px);font-weight:600}
+h3{font-size:19px;font-weight:600}
+p{margin:.5em 0}
+a{color:var(--cy)}
+.band{padding-block:clamp(28px,4vw,60px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.mute{color:var(--mute)}
+.small{font-size:13.5px}
+nav.scroll{display:flex;gap:6px;overflow-x:auto;padding:10px max(5vw,16px);background:var(--bg);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+nav.scroll a{flex:none;color:var(--ink);text-decoration:none;font-size:14px;padding:8px 12px;border-radius:999px;background:var(--bg2)}
+nav.scroll a:hover,nav.scroll a:focus-visible{background:var(--bg3)}
+button,select{font:inherit;font-size:15px;color:var(--ink);background:var(--bg3);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer}
+button:hover{border-color:#b9b0c4}
+:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
+.hero{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:18px;align-items:stretch}
+.top{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:18px 28px;align-items:end;margin-bottom:18px}
+.facts{display:flex;flex-direction:column;gap:12px}
+.facts div{display:grid;grid-template-columns:6.4rem minmax(0,1fr);gap:12px;align-items:center;border-top:1px solid var(--line);padding-top:10px;font-size:14.5px}
+.facts .big{font-size:28px;white-space:nowrap}
+@media(max-width:900px){.top{grid-template-columns:minmax(0,1fr)}}
+.lede p{font-size:17px}
+#stage{position:relative;background:radial-gradient(120% 90% at 50% 35%,#ffffff 0%,#f7f2f8 75%);border-radius:18px;overflow:hidden;aspect-ratio:1.18;min-height:340px;border:1px solid var(--line)}
+#brain{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:manipulation}
+#cap{position:absolute;left:14px;bottom:12px;right:14px;align-items:flex-end;display:flex;justify-content:space-between;gap:10px;pointer-events:none;font-size:14px}
+#cap b{font-family:"Space Grotesk";font-size:17px}
+#tip{position:absolute;pointer-events:none;background:#fff;box-shadow:0 4px 14px rgba(22,19,28,.12);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:13.5px;display:none;max-width:240px}
+.panel{background:var(--bg2);border:1px solid var(--line);border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:10px}
+#stTitle{font-size:24px}
+#mini{width:100%;height:210px;display:block;border-radius:10px;background:#fff;border:1px solid var(--line)}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+.ctl label{font-size:14px;color:var(--mute)}
+#note{flex:1 1 14em;max-width:22em}
+#steps{display:flex;gap:4px;overflow-x:auto;scroll-snap-type:x mandatory;padding:6px 0 2px;margin-top:10px}
+#steps button{flex:none;scroll-snap-align:start;font-size:13.5px;min-height:44px;padding:0 10px;border-radius:999px;background:var(--bg2)}
+#steps button.on{background:var(--mag);border-color:var(--mag);color:#fff;font-weight:600}
+#steps button.done{color:var(--ink);border-color:#e9b3c8}
+#toks{display:flex;flex-wrap:wrap;gap:3px;margin-top:12px;font:14px/1.3 ui-monospace,Consolas,monospace}
+#toks span{padding:3px 4px;border-radius:5px;background:var(--bg2);cursor:pointer;white-space:pre}
+#toks span.sel{outline:2px solid var(--cy)}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;font-size:14.5px}
+.bars{display:flex;flex-direction:column;gap:6px}
+.bar{display:grid;grid-template-columns:minmax(0,10em) minmax(0,1fr) 4.2em;gap:8px;align-items:center;font-size:14.5px}
+.bar i{display:block;height:12px;border-radius:6px;background:var(--mag)}
+.bar i.t{background:var(--cy)}
+.bar i.g{background:#b9b0c4}
+.bar span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:18px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:18px}
+.card{background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:18px}
+.big{font-family:"Space Grotesk";font-size:40px;font-weight:700;line-height:1}
+.pos{color:var(--cy)}.neg{color:var(--mag)}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mute);font-weight:500}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}
+.chip{display:inline-block;font:600 13.5px ui-monospace,Consolas,monospace;padding:2px 8px;border-radius:999px;background:var(--bg3);margin:2px}
+.chip.ok{background:var(--mag);color:#fff}
+.chip.gold{outline:1px solid var(--cy)}
+#gen{font:15px/1.6 ui-monospace,Consolas,monospace;background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px;min-height:3.2em}
+#gen span{border-radius:4px}
+#gen span.now{background:var(--mag);color:#fff}
+#map{width:100%;height:380px;display:block;border-radius:12px;background:#fff;border:1px solid var(--line)}
+.legend-in{font-size:13.5px}
+.step-list{counter-reset:s;list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:10px}
+.step-list li{background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px}
+.tag{font-size:13px;padding:2px 9px;border-radius:999px;background:var(--bg3);align-self:start;white-space:nowrap}
+.tag.r{background:#fbe3ec;color:#8a0f3f}
+#load{position:fixed;inset:auto 16px 16px auto;background:var(--bg3);border:1px solid var(--line);padding:10px 14px;border-radius:10px;font-size:14px;z-index:9}
+footer{border-top:1px solid var(--line)}
+@media(max-width:900px){.hero{grid-template-columns:minmax(0,1fr)}#stage{aspect-ratio:1.05}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.bar{grid-template-columns:minmax(0,7em) minmax(0,1fr) 3.8em}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<nav class="scroll" aria-label="Sections">
+  <a href="#trace">Inside the brain</a><a href="#outputs">What it produced</a><a href="#memory">Vector memory</a><a href="#results">Benchmark results</a><a href="#next">What it takes to work</a>
+</nav>
+
+<section class="band" id="trace">
+<div class="wrap">
+  <div class="top">
+  <div class="lede">
+    <h1>A clinical note, read by 64 fly-brain populations</h1>
+    <p class="mute">FlyFormer is a 100M-parameter language model whose computation runs through a coarse-grained copy of the male fruit-fly connectome. Everything below is recorded from the real fine-tuned model on public notes: each number on screen is what the network actually computed, not an illustration. The brain outline is a schematic; population positions follow their dominant neuron class, not measured coordinates.</p>
+  </div>
+  <div class="facts">
+    <div><span class="big">−0.4%</span><span>FlyFormer-S vs a size-matched transformer at 10M tokens: a tie (3 seeds)</span></div>
+    <div><span class="big">0.3%</span><span>gain from the real wiring over shuffled wiring: within noise</span></div>
+    <div><span class="big neg">+6.6%</span><span>FlyFormer behind the transformer at 300M tokens (1 seed)</span></div>
+  </div>
+  </div>
+  <div class="hero">
+    <div>
+      <div id="stage">
+        <canvas id="brain" aria-label="Fly brain schematic with live population activity"></canvas>
+        <div id="cap"><span><b id="capT">Loading the recording</b><br><span id="capS" class="mute"></span></span><span id="capR" class="mute" style="text-align:right"></span></div>
+        <div id="tip"></div>
+      </div>
+      <div class="ctl">
+        <button id="play" type="button" aria-pressed="false">Play</button>
+        <button id="prev" type="button" aria-label="Previous stage">Back</button>
+        <button id="next" type="button" aria-label="Next stage">Next</button>
+        <label for="note">Note</label><select id="note"></select>
+        <label for="tokSel">Token</label><select id="tokSel"><option value="-1">all tokens (mean)</option></select>
+      </div>
+      <div id="steps" role="tablist" aria-label="Processing stages"></div>
+    </div>
+    <aside class="panel" aria-live="polite">
+      <span class="mute small" id="stNum"></span>
+      <h2 id="stTitle">…</h2>
+      <p id="stText" class="mute"></p>
+      <canvas id="mini" aria-label="Stage detail chart"></canvas>
+      <div id="stExtra"></div>
+    </aside>
+  </div>
+  <div id="toks" aria-label="Tokens of the note; click one to follow it"></div>
+  <p class="mute small" id="toksNote">The first tokens of the note are traced. Click a token to follow its own path; the predictions below use the whole note.</p>
+</div>
+</section>
+
+<section class="band" id="outputs" style="background:var(--bg2)">
+<div class="wrap">
+  <h2 id="outTitle">What it produced</h2>
+  <p class="mute" id="outSub"></p>
+  <div class="grid2" style="margin-top:18px">
+    <div class="card"><h3>ICD-10-CM categories</h3><p class="mute small">Top 8 by probability. Filled chips pass the model's tuned threshold; outlined chips are the gold codes of this public case.</p><div class="scroll"><table class="stack" id="icdTab"></table></div></div>
+    <div class="card"><h3>Specialty and tone</h3><div id="clsOut"></div></div>
+  </div>
+  <div class="card" style="margin-top:18px">
+    <h3>Summary, decoded one token at a time</h3>
+    <p class="mute small">Greedy decoding with a repetition penalty, the same decoder as the app. Hover or tap a word to see the five candidates the descending neurons voted for at that step.</p>
+    <div id="gen"></div>
+    <div class="bars" id="cand" style="margin-top:12px"></div>
+    <p class="mute small" id="tTimes"></p>
+  </div>
+</div>
+</section>
+
+<section class="band" id="memory">
+<div class="wrap">
+  <h2>Vector memory: notes the fly brain thinks are alike</h2>
+  <p class="mute" id="vdbSub"></p>
+  <div class="grid2" style="margin-top:18px">
+    <div class="card"><canvas id="map" aria-label="Map of the indexed notes, coloured by specialty"></canvas><p class="mute small" id="mapNote"></p></div>
+    <div class="card"><h3>Nearest notes in the index</h3><div class="scroll"><table class="stack" id="nnTab"></table></div>
+      <h3 style="margin-top:18px">How well the embedding sorts specialties</h3><div class="bars" id="knn"></div>
+      <p class="mute small">10-nearest-neighbour vote on the held-out MTSamples dev split, index built from the train split. One run per model.</p></div>
+  </div>
+</div>
+</section>
+
+<section class="band" id="results" style="background:var(--bg2)">
+<div class="wrap">
+  <h2>The fly wiring does not beat a transformer yet</h2>
+  <p class="mute" style="max-width:75ch">Held-out bits per byte on FineWeb-Edu after 10M training tokens (Track A, about 47M parameters, mean of 3 seeds unless marked). Lower is better. Seed-to-seed spread is about ±0.015, so gaps under about 1.5% are noise. Source: run tracker, data collected 2026-12-16 06:10 UTC.</p>
+  <div class="grid3" style="margin-top:18px">
+    <div class="card"><span class="mute small">FlyFormer-S vs transformer</span><div class="big">−0.4%</div><p class="small">2.108 vs 2.116: a tie, the first fly model level with a size-matched transformer.</p></div>
+    <div class="card"><span class="mute small">Real vs shuffled wiring, FlyFormer-S</span><div class="big">0.3%</div><p class="small">2.108 vs 2.114: the real connectome gives no measurable gain here.</p></div>
+    <div class="card"><span class="mute small">FlyFormer vs transformer at 300M tokens</span><div class="big neg">+6.6%</div><p class="small">1.805 vs 1.694, 1 seed: the gap grows with data (it is +3.4% at 10M).</p></div>
+  </div>
+  <div class="card" style="margin-top:18px"><h3>FineWeb bits per byte, all 47M models</h3><p class="mute small">Bars start at 2.05 so differences are visible. Magenta: real fly wiring. Grey: shuffled-wiring control. Blue: transformer.</p><div class="bars" id="bench" style="margin-top:10px"></div></div>
+  <div class="grid2" style="margin-top:18px">
+    <div class="card"><h3>Clinical tasks after 300M-token pretraining</h3><p class="mute small">1 seed each; ICD on 250 CodiEsp dev cases, specialty n = 79, SST-2 n = 872, summaries n = 200.</p><div class="scroll"><table class="stack" id="down"></table></div></div>
+    <div class="card"><h3>Cost on one H200, batch 1, 512 tokens</h3><p class="mute small">GPU times were taken with other jobs on the same GPU, so they are rough; compare within a row.</p><div class="bars" id="cost"></div></div>
+  </div>
+</div>
+</section>
+
+<section class="band" id="next">
+<div class="wrap">
+  <h2>What it takes to make this work on NLP tasks</h2>
+  <p class="mute" style="max-width:75ch">In order. The first three decide whether the connectome helps at all; the rest only matter if it does.</p>
+  <ol class="step-list" id="todo" style="margin-top:18px"></ol>
+</div>
+</section>
+
+<footer class="band"><div class="wrap mute small" id="foot">Public data only: CodiEsp-en, MTSamples, SST-2. Research prototype, not a medical device.</div></footer>
+<div id="load">Loading the recording…</div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const MAG=[194,24,91],CY=[11,110,153];
+let D=null,N=null,si=0,tokSel=-1,playing=false,stT=0,genI=0,cam={x:.5,y:.53,z:1},hover=-1,lastT=0;
+
+/* ---------- static results (run tracker, 2026-12-16) ---------- */
+const BENCH=[
+ ["FlyFormer-S, dense state (no wiring)",2.084,"f"],["FlyFormer-S, real wiring",2.108,"f"],["FlyFormer-S, shuffled wiring",2.114,"g"],
+ ["Transformer 5L (control)",2.116,"t"],["FlyFormer-S, no recurrent state",2.120,"f"],["FlyFormer-2, CX + mushroom body",2.166,"f"],
+ ["FlyFormer-FF, real wiring",2.170,"f"],["FlyFormer-FF, shuffled wiring",2.189,"g"],["FlyMind-5, no router",2.194,"f"],
+ ["FlyMind-5, full model",2.198,"f"],["FlyMind-5, one brain",2.205,"f"],["FlyMind-5, random partition",2.210,"g"],["FlyMind-5, shuffled wiring",2.251,"g"]];
+const DOWN=[["ICD-10 micro F1",.357,.285,.193],["ICD-10 precision@5",.386,.322,.186],["Specialty accuracy",.848,.835,.798],["Sentiment accuracy (SST-2)",.812,.705,.646],["Summary ROUGE-L",null,.344,.309]];
+const COST=[["Transformer 5L",8.3,"t"],["FlyFormer-S",39.9,"f"],["FlyFormer-FF",36.1,"f"],["FlyMind-5, no router",59.6,"f"],["FlyMind-5",104.5,"f"]];
+const TODO=[
+ ["Rerun the 12 runs lost when the box disk filled (2026-12-15)","FlyFormer-S lean MLP (stored parameters equal to the transformer: the fair test of the tie), strict encoder/decoder slices, FlyMind-5 fixed gates and no predictive loss. 3 seeds each.","needs the GPU box"],
+ ["Separate wiring from partition in FlyMind-5","Shuffle the wiring but keep the real 5-brain partition. Today's shuffled runs change both, so the 2.4% wiring effect cannot be credited to either.","needs the GPU box"],
+ ["Scale the best fly model and the transformer to 50M and 300M tokens","The one 300M pair says the gap grows (+3.4% to +6.6%). Two more sizes with seeds show whether that is a trend.","needs the GPU box"],
+ ["Fine-tune FlyFormer-S on the clinical tasks","Same recipe as above (CodiEsp ICD-10, MTSamples specialty, SST-2, summaries) to see if the 10M-token tie survives fine-tuning; add it to this page's trace.","after step 1"],
+ ["Use the vector memory as a second opinion","Retrieval over the fly embedding (this page's FAISS index) can vote on specialty and suggest ICD codes from similar cases; measure it against the classifier heads.","can start on the laptop"],
+ ["Stronger baselines","A size-matched GRU (the 88M run's Hindi score looks wrong), a Mamba-style state-space model and linear attention. Code for the last two is not written.","code needed"],
+ ["Cost on an idle GPU","Re-time transformer, FlyFormer-S and FlyMind-5 at 512, 2k and 8k tokens with nothing else running.","no training"]];
+
+/* ---------- stages ---------- */
+function stages(){
+  const s=[{k:"tokens",n:"Tokens"},{k:"embed",n:"Embedding"},{k:"inject",n:"Sensory input"}];
+  const L=D.model.flyformer.layers;
+  for(let l=0;l<L;l++)s.push({k:"hop",l,n:"Hop "+(l+1)});
+  s.push({k:"readout",n:"Readout"},{k:"heads",n:"Task heads"},{k:"decode",n:"Decoding"},{k:"memory",n:"Vector memory"},{k:"result",n:"Result"});
+  return s;
+}
+let ST=[];
+
+/* ---------- brain layout (schematic) ---------- */
+const REG={ol:[{x:.13,y:.33,rx:.1,ry:.19},{x:.87,y:.33,rx:.1,ry:.19}],cb:{x:.5,y:.3,rx:.27,ry:.17},mb:{x:.64,y:.2,rx:.06,ry:.06},cx:{x:.5,y:.31,rx:.07,ry:.04},
+  al:{x:.42,y:.43,rx:.07,ry:.04},neck:{x:.5,y:.585,rx:.035,ry:.06},vnc:{x:.5,y:.82,rx:.1,ry:.15}};
+const RNAME={ol:"Optic lobes",cb:"Central brain",mb:"Mushroom body",cx:"Central complex",al:"Antennal lobe",neck:"Neck: descending",vnc:"Ventral nerve cord"};
+let POS=[];
+function layout(){
+  const by={};D.populations.forEach(p=>{(by[p.region]=by[p.region]||[]).push(p)});
+  POS=new Array(D.populations.length);
+  for(const [r,ps] of Object.entries(by)){
+    ps.forEach((p,i)=>{
+      let g=REG[r],k=i,n=ps.length;
+      if(r==="ol"){g=REG.ol[i%2];k=i>>1;n=Math.ceil(ps.length/2)}
+      const rr=Math.sqrt((k+.5)/n)*.82,th=k*2.39996+(r==="ol"&&i%2?1:0);
+      let x=g.x+g.rx*rr*Math.cos(th),y=g.y+g.ry*rr*Math.sin(th);
+      if(p.role==="input"&&r==="cb"){x=g.x+g.rx*.98*Math.cos(-2.4+k*.55);y=g.y+g.ry*.98*Math.sin(-2.4+k*.55)}
+      POS[p.id]={x,y,r:3+Math.log10(p.n+10)*2.3};
+    });
+  }
+}
+
+/* ---------- canvas ---------- */
+const cv=$("#brain"),ctx=cv.getContext("2d");let W=0,H=0,DPR=1;
+function size(){const b=cv.getBoundingClientRect();DPR=Math.min(2,devicePixelRatio||1);W=b.width;H=b.height;cv.width=W*DPR;cv.height=H*DPR}
+const roBrain=new ResizeObserver(size);roBrain.observe(cv);
+function base(){return Math.min(W*.97,H*1.04)}
+function proj(x,y){const s=base();return[(x-cam.x)*s*cam.z+W/2,(y-cam.y)*s*cam.z+H*.5]}
+function scl(){return base()*cam.z}
+function rgba(c,a){return`rgba(${c[0]},${c[1]},${c[2]},${a})`}
+function mix(a,b,t){return[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t].map(Math.round)}
+
+function activity(){ // per-pop activity 0..1 for the current stage
+  const st=ST[si],P=D.populations.length,T=N.trace.tokens.length,S=N.trace.state;
+  let hop=0;
+  if(st.k==="hop")hop=st.l+1;else if(["readout","heads","decode","memory","result"].includes(st.k))hop=S.length-1;
+  else if(st.k==="inject")hop=0;else return new Array(P).fill(0);
+  const v=new Array(P).fill(0);
+  for(let p=0;p<P;p++){const row=S[hop][p];if(tokSel>=0)v[p]=row[tokSel];else{let s=0;for(let t=0;t<T;t++)s+=row[t];v[p]=s/T}}
+  if(st.k==="inject"){const inp=D.model.flyformer.inp;const out=new Array(P).fill(0);inp.forEach((p,i)=>{const row=N.trace.inject[i];out[p]=tokSel>=0?row[tokSel]:row.reduce((a,b)=>a+b,0)/row.length});const m=Math.max(...out)||1;return out.map(x=>x/m)}
+  if(["readout","heads","decode"].includes(st.k)){const o=new Set(D.model.flyformer.outp);const m=Math.max(...v);return v.map((x,i)=>o.has(i)?x/m:x/m*.25)}
+  const sorted=[...v].sort((a,b)=>a-b),lo=sorted[2],hi=sorted[P-2]||1;
+  return v.map(x=>Math.max(0,Math.min(1,(x-lo)/(hi-lo||1))));
+}
+function edgeW(){
+  const st=ST[si];if(!["hop","readout","heads","decode"].includes(st.k))return null;
+  const l=st.k==="hop"?st.l:D.model.flyformer.layers-1;
+  const w=(tokSel>=0&&tokSel===N.trace.tokens.length-1)?N.trace.syn_last[l]:N.trace.syn_mean[l];
+  const m=Math.max(...w)||1;return w.map(x=>x/m);
+}
+let particles=[];
+function seedParticles(){
+  particles=[];const w=edgeW(),E=N.trace.syn_edges;
+  if(w){const idx=w.map((x,i)=>[x,i]).sort((a,b)=>b[0]-a[0]).slice(0,140);
+    idx.forEach(([x,i])=>{const n=1+Math.round(x*3);for(let j=0;j<n;j++)particles.push({e:i,t:Math.random(),v:.25+.5*x,w:x})})}
+  const st=ST[si];
+  if(st.k==="embed"||st.k==="inject"){D.model.flyformer.inp.forEach(p=>{for(let j=0;j<6;j++)particles.push({src:"in",to:p,t:Math.random(),v:.35+Math.random()*.3,w:.8})})}
+  if(st.k==="readout"||st.k==="heads"||st.k==="decode"){D.model.flyformer.outp.forEach(p=>{for(let j=0;j<5;j++)particles.push({src:"out",fr:p,t:Math.random(),v:.4+Math.random()*.3,w:.9})})}
+}
+function camTarget(){
+  const k=ST[si].k;
+  if(k==="tokens"||k==="embed")return{x:.5,y:.53,z:.97};
+  if(k==="inject")return{x:.5,y:.53,z:1};
+  if(k==="readout"||k==="decode")return{x:.5,y:.6,z:1.45};
+  if(k==="heads")return{x:.5,y:.62,z:1.2};
+  return{x:.5,y:.53,z:1};
+}
+function drawRegions(){
+  const s=scl();ctx.lineWidth=1;
+  const blob=(g,lab)=>{const[x,y]=proj(g.x,g.y);ctx.beginPath();ctx.ellipse(x,y,g.rx*s*1.12,g.ry*s*1.12,0,0,7);
+    const gr=ctx.createRadialGradient(x,y-g.ry*s*.4,2,x,y,Math.max(g.rx,g.ry)*s*1.2);gr.addColorStop(0,"rgba(251,236,243,.95)");gr.addColorStop(1,"rgba(241,234,246,.75)");
+    ctx.fillStyle=gr;ctx.fill();ctx.strokeStyle="rgba(120,108,138,.55)";ctx.lineWidth=1.4;ctx.stroke();ctx.lineWidth=1;
+    if(lab){ctx.fillStyle="rgba(22,19,28,.72)";ctx.font=`${Math.max(12,s*.022)}px Inter`;ctx.textAlign="center";ctx.fillText(lab,x,y-g.ry*s*1.12-6)}};
+  blob(REG.ol[0],RNAME.ol);blob(REG.ol[1],"");blob(REG.cb,RNAME.cb);blob(REG.neck,"");blob(REG.vnc,"");
+  ["mb","cx","al"].forEach(r=>{const g=REG[r];const[x,y]=proj(g.x,g.y);ctx.beginPath();ctx.ellipse(x,y,g.rx*s*1.2,g.ry*s*1.25,0,0,7);ctx.strokeStyle="rgba(11,110,153,.55)";ctx.setLineDash([3,4]);ctx.stroke();ctx.setLineDash([]);
+    ctx.font=`600 ${Math.max(12,s*.019)}px Inter`;ctx.textAlign="center";ctx.lineWidth=4;ctx.strokeStyle="#fff";ctx.strokeText(RNAME[r],x,y+g.ry*s*1.25+14);ctx.lineWidth=1;ctx.fillStyle="rgba(11,110,153,1)";ctx.fillText(RNAME[r],x,y+g.ry*s*1.25+14)});
+  const[nx,ny]=proj(REG.neck.x+REG.neck.rx*2.2,REG.neck.y);ctx.textAlign="left";ctx.fillStyle="rgba(22,19,28,.72)";ctx.font=`${Math.max(12,s*.02)}px Inter`;ctx.fillText(RNAME.neck,nx,ny+4);
+  const[vx,vy]=proj(REG.vnc.x+REG.vnc.rx*1.3,REG.vnc.y);ctx.fillText(RNAME.vnc,vx,vy);
+}
+function frame(now){
+  const dt=Math.min(.05,(now-lastT)/1000||0);lastT=now;
+  if(!D){requestAnimationFrame(frame);return}
+  const tg=camTarget();const k=RM?1:.06;cam.x+=(tg.x-cam.x)*k;cam.y+=(tg.y-cam.y)*k;cam.z+=(tg.z-cam.z)*k;
+  ctx.setTransform(DPR,0,0,DPR,0,0);ctx.clearRect(0,0,W,H);
+  drawRegions();
+  const act=activity(),w=edgeW(),E=N.trace.syn_edges,s=scl();
+  if(w){ctx.lineCap="round";E.forEach(([t,sr],i)=>{if(w[i]<.04)return;const a=POS[sr],b=POS[t];const[x1,y1]=proj(a.x,a.y),[x2,y2]=proj(b.x,b.y);
+    const mx=(x1+x2)/2+(y2-y1)*.18,my=(y1+y2)/2-(x2-x1)*.18;ctx.beginPath();ctx.moveTo(x1,y1);ctx.quadraticCurveTo(mx,my,x2,y2);
+    ctx.strokeStyle=rgba(MAG,.06+.5*w[i]);ctx.lineWidth=.6+2.2*w[i];ctx.stroke()})}
+  particles.forEach(p=>{
+    if(!RM)p.t=(p.t+dt*p.v)%1;let x,y;
+    if(p.src==="in"){const b=POS[p.to];const[x2,y2]=proj(b.x,b.y);const x1=-10,y1=H*.12+H*.3*((p.to*37)%10)/10;x=x1+(x2-x1)*p.t;y=y1+(y2-y1)*p.t}
+    else if(p.src==="out"){const a=POS[p.fr];const[x1,y1]=proj(a.x,a.y);x=x1+(W*.5-x1)*p.t*.0+((p.fr%3)-1)*4;y=y1+(H+20-y1)*p.t}
+    else{const[t,sr]=E[p.e];const a=POS[sr],b=POS[t];const[x1,y1]=proj(a.x,a.y),[x2,y2]=proj(b.x,b.y);const mx=(x1+x2)/2+(y2-y1)*.18,my=(y1+y2)/2-(x2-x1)*.18;const u=p.t;
+      x=(1-u)*(1-u)*x1+2*(1-u)*u*mx+u*u*x2;y=(1-u)*(1-u)*y1+2*(1-u)*u*my+u*u*y2}
+    ctx.beginPath();ctx.arc(x,y,1.2+1.6*p.w,0,7);ctx.fillStyle=p.src==="in"?rgba(CY,.85):rgba(MAG,.75);ctx.fill()});
+  const inp=new Set(D.model.flyformer.inp),outp=new Set(D.model.flyformer.outp);
+  D.populations.forEach(p=>{const q=POS[p.id];const[x,y]=proj(q.x,q.y);const a=act[p.id];const r=q.r*cam.z*(s/620);
+    if(a>.15){ctx.beginPath();ctx.arc(x,y,r*(2.2+2*a),0,7);ctx.fillStyle=rgba(MAG,.12*a);ctx.fill()}
+    ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fillStyle=rgba(mix([255,255,255],inp.has(p.id)?CY:MAG,a),1);ctx.fill();ctx.strokeStyle="rgba(120,108,138,.6)";ctx.lineWidth=1;ctx.stroke();
+    if(inp.has(p.id)||outp.has(p.id)){ctx.strokeStyle=inp.has(p.id)?rgba(CY,1):"rgba(22,19,28,.9)";ctx.lineWidth=2;ctx.stroke()}
+    if(p.id===hover){ctx.strokeStyle="#16131c";ctx.lineWidth=2;ctx.stroke()}});
+  if(playing&&!RM){stT+=dt;const dur=ST[si].k==="decode"?Math.max(5,(N.flyformer.summary_steps||[]).length*.32+1.5):ST[si].k==="hop"?3.2:4.6;
+    if(ST[si].k==="decode"){const g=Math.min((N.flyformer.summary_steps||[]).length,Math.floor((stT-.5)/.32));if(g!==genI){genI=Math.max(0,g);miniDecode()}}
+    if(stT>dur){if(si<ST.length-1)go(si+1);else setPlay(false)}}
+  requestAnimationFrame(frame);
+}
+
+/* ---------- side panel ---------- */
+const mini=$("#mini"),mx=mini.getContext("2d");
+function miniSize(){const b=mini.getBoundingClientRect();mini.width=b.width*DPR;mini.height=b.height*DPR;mx.setTransform(DPR,0,0,DPR,0,0);return[b.width,b.height]}
+function heat(M,label){const[w,h]=miniSize();mx.clearRect(0,0,w,h);const T=M.length,s=Math.min(h-26,w-20);const c=s/T,ox=(w-s)/2,oy=4;
+  let mxv=0;M.forEach(r=>r.forEach(v=>{if(v>mxv)mxv=v}));
+  for(let i=0;i<T;i++)for(let j=0;j<=i;j++){const v=Math.sqrt(M[i][j]/mxv);mx.fillStyle=rgba(mix([250,247,251],MAG,v),1);mx.fillRect(ox+j*c,oy+i*c,Math.ceil(c),Math.ceil(c))}
+  if(tokSel>=0){mx.strokeStyle=rgba(CY,.9);mx.strokeRect(ox,oy+tokSel*c,s,c)}
+  mx.fillStyle="#5f5869";mx.font="13px Inter,system-ui,sans-serif";mx.textAlign="center";mx.fillText(label,w/2,h-6)}
+function barsMini(vals,labels,col){const[w,h]=miniSize();mx.clearRect(0,0,w,h);const n=vals.length,m=Math.max(...vals.map(Math.abs))||1,bw=(w-20)/n;
+  vals.forEach((v,i)=>{const bh=(h-30)*Math.abs(v)/m;mx.fillStyle=v<0?rgba(CY,.9):rgba(col||MAG,.9);mx.fillRect(10+i*bw+1,h-22-bh,Math.max(1,bw-2),bh)});
+  mx.fillStyle="#5f5869";mx.font="13px Inter,system-ui,sans-serif";mx.textAlign="center";mx.fillText(labels,w/2,h-6)}
+function signedMini(vals,label){const[w,h]=miniSize();mx.clearRect(0,0,w,h);const n=vals.length,m=Math.max(...vals.map(Math.abs))||1,bw=(w-20)/n,mid=(h-22)/2;
+  vals.forEach((v,i)=>{const bh=mid*.92*Math.abs(v)/m;mx.fillStyle=v<0?rgba(CY,.9):rgba(MAG,.9);mx.fillRect(10+i*bw+1,v<0?mid:mid-bh,Math.max(1,bw-2),bh)});
+  mx.fillStyle="#5f5869";mx.font="13px Inter,system-ui,sans-serif";mx.textAlign="center";mx.fillText(label,w/2,h-6)}
+function tokColor(att){const m=att?Math.max(...att):1;document.querySelectorAll("#toks span").forEach((s,i)=>{const v=att?att[i]/m:0;s.style.background=att?rgba(mix([247,245,249],MAG,Math.sqrt(v)),1):"";s.style.color=att&&v>.55?"#fff":""})}
+function miniDecode(){const st=N.flyformer.summary_steps||[];const i=Math.min(Math.max(0,genI-1),st.length-1);if(i<0||!st.length)return;
+  const c=st[i].cands;$("#stExtra").innerHTML=`<div class="mute small">Step ${i+1} of ${st.length}: chose <b style="color:var(--ink)">${esc(JSON.stringify(st[i].tok))}</b></div><div class="bars" style="margin-top:6px">`+c.map(([t,p])=>`<div class="bar"><span>${esc(JSON.stringify(t))}</span><i style="width:${(p*100).toFixed(1)}%"></i><span>${(p*100).toFixed(1)}%</span></div>`).join("")+"</div>";
+  const shown=st.slice(0,genI).map(s=>s.tok).filter(t=>t!=="<end>").join("");barsMini(c.map(x=>x[1]),"probability of the top 5 next tokens");
+  $("#capR").textContent=shown.length>60?"…"+shown.slice(-60):shown}
+function panel(){
+  const st=ST[si],tr=N.trace,P=D.populations,T=tr.tokens.length,ff=D.model.flyformer;
+  $("#stNum").textContent=`Stage ${si+1} of ${ST.length}`;$("#stTitle").textContent=st.n;$("#stExtra").innerHTML="";tokColor(null);$("#capR").textContent="";
+  const tk=tokSel>=0?`token ${JSON.stringify(tr.tokens[tokSel])}`:"all traced tokens";
+  let t="",cs="";
+  if(st.k==="tokens"){t=`The note is cut into ${N.flyformer.n_tokens} sub-word tokens by the Qwen tokenizer (151k vocabulary). The first ${T} are traced here.`;cs=`${N.flyformer.n_tokens} tokens`;
+    barsMini(tr.emb_norm,"embedding length of each traced token")}
+  else if(st.k==="embed"){const i=tokSel>=0?tokSel:0;t=`Each token becomes a ${ff.d_emb}-number vector from a learned table. The bars show the first 24 numbers of the vector for ${JSON.stringify(tr.tokens[i])}; similar words get similar vectors.`;cs=`vector size ${ff.d_emb}`;
+    signedMini(tr.emb_strip[i],`first 24 of ${ff.d_emb} embedding values, token ${i+1}`)}
+  else if(st.k==="inject"){t=`The vector is written only into the ${ff.inp.length} sensory populations, the way a fly's world arrives only through its sense organs. The other ${P.length-ff.inp.length} populations start at a learned resting state. Brightness shows how strongly ${tk} drives each sensory population.`;cs="tokens enter through sensory neurons";
+    const v=ff.inp.map((p,i)=>tokSel>=0?tr.inject[i][tokSel]:tr.inject[i].reduce((a,b)=>a+b,0)/T);barsMini(v,"input strength to the "+ff.inp.length+" sensory populations");
+    $("#stExtra").innerHTML='<div class="bars">'+ff.inp.map((p,i)=>`<div class="bar"><span>${esc(P[p].name)}</span><i class="t" style="width:${(v[i]/Math.max(...v)*100).toFixed(0)}%"></i><span>${v[i].toFixed(2)}</span></div>`).join("")+"</div>"}
+  else if(st.k==="hop"){const l=st.l;const f=tr.att_temporal_focus[l];
+    t=`Each hop runs two attentions. Temporal: inside every population, each token looks back at earlier tokens (heatmap, row = reading token, column = earlier token, mean over the 64 populations). Synaptic: each population reads its real presynaptic partners in the connectome; arcs show the ${tr.syn_edges.length} allowed connections, brighter where attention is stronger, then a small per-population MLP. Busiest non-sensory population this hop: ${P[f.pop].name}.`;
+    cs=`synaptic hop ${l+1} of ${ff.layers}`;heat(tr.att_temporal_mean[l],"temporal attention, token × earlier token");
+    const S=tr.state[l+1];const v=P.map((p,i)=>tokSel>=0?S[i][tokSel]:S[i].reduce((a,b)=>a+b,0)/T);const top=v.map((x,i)=>[x,i]).sort((a,b)=>b[0]-a[0]).slice(0,5);
+    $("#stExtra").innerHTML='<div class="mute small">Most active populations, '+esc(tk)+'</div><div class="bars" style="margin-top:6px">'+top.map(([x,i])=>`<div class="bar"><span>${esc(P[i].name)}</span><i style="width:${(x/top[0][0]*100).toFixed(0)}%"></i><span>${x.toFixed(2)}</span></div>`).join("")+"</div>"}
+  else if(st.k==="readout"){t=`After ${ff.layers} hops only the ${ff.outp.length} descending-neuron populations, the ones that drive behaviour in a real fly, are read out. They are mapped back to a ${ff.d_emb}-number stream per token, which every task uses.`;cs="descending neurons → stream";
+    barsMini(tr.readout_norm,"readout vector length per token")}
+  else if(st.k==="heads"){const h=tr.head_att;t=`Each task has its own learned query that attends over the token stream. Token colour shows where the specialty head looked. Below, the ICD-10 code heads for the top predicted codes.`;cs="attention pooling per task";tokColor(h.specialty);
+    barsMini(h.specialty,"specialty head attention over tokens");
+    $("#stExtra").innerHTML='<div class="ctl" style="margin-top:0">'+[["specialty","Specialty"],["sentiment","Tone"]].concat(h.icd.map(c=>["icd:"+c.code,"ICD "+c.code])).map(([k,l])=>`<button type="button" data-h="${esc(k)}">${esc(l)}</button>`).join("")+"</div>";
+    document.querySelectorAll("[data-h]").forEach(b=>b.onclick=()=>{const k=b.dataset.h;const a=k.startsWith("icd:")?h.icd.find(c=>"icd:"+c.code===k).att:h[k];tokColor(a);barsMini(a,b.textContent+" head attention over tokens")})}
+  else if(st.k==="decode"){t=`For the summary, the descending neurons' readout is turned into a probability for each of 151k next tokens. The model picks the most likely one, feeds it back in, and repeats.`;cs="generating the summary";genI=RM||!playing?(N.flyformer.summary_steps||[]).length:0;miniDecode()}
+  else if(st.k==="memory"){const v=D.vector_db;t=`The pooled clinical vector of this note is searched against ${v.n.toLocaleString()} MTSamples notes in a ${v.engine.split(" ").slice(0,2).join(" ")} index. Its nearest neighbours are a second, explainable opinion on the specialty.`;cs="nearest notes";
+    barsMini(N.neighbours.map(n=>n.sim),"cosine similarity of the 6 nearest notes");$("#stExtra").innerHTML='<div class="bars">'+N.neighbours.slice(0,4).map(n=>`<div class="bar"><span>${esc(n.specialty)}</span><i class="t" style="width:${(n.sim*100).toFixed(0)}%"></i><span>${n.sim.toFixed(3)}</span></div>`).join("")+"</div>"}
+  else{const f=N.flyformer;t=`Final answer for this note. Full detail is in the next section.`;cs="result";
+    barsMini(f.icd.map(c=>c.p),"ICD-10 probabilities, top 8");
+    $("#stExtra").innerHTML=`<div class="kv"><span class="mute">Specialty</span><span>${esc(f.specialty[0].label)} (${(f.specialty[0].p*100).toFixed(0)}%)</span><span class="mute">Tone</span><span>${esc(f.sentiment[0].label)} (${(f.sentiment[0].p*100).toFixed(0)}%)</span><span class="mute">ICD codes</span><span>${f.icd.filter(c=>c.accept).map(c=>esc(c.code)).join(", ")||"none above threshold"}</span><span class="mute">Summary</span><span>${esc(f.summary)}</span></div>`}
+  $("#stText").textContent=t;$("#capT").textContent=st.n;$("#capS").textContent=cs;
+  document.querySelectorAll("#steps button").forEach((b,i)=>{b.classList.toggle("on",i===si);b.classList.toggle("done",i<si);b.setAttribute("aria-selected",i===si)});
+  const cur=document.querySelectorAll("#steps button")[si];if(cur)cur.scrollIntoView({block:"nearest",inline:"nearest"});
+}
+function go(i){si=Math.max(0,Math.min(ST.length-1,i));stT=0;seedParticles();panel()}
+function setPlay(v){playing=v&&!RM;$("#play").textContent=playing?"Pause":"Play";$("#play").setAttribute("aria-pressed",playing);if(playing&&si===ST.length-1)go(0)}
+
+/* ---------- note-level sections ---------- */
+function pct(x){return(x*100).toFixed(1)+"%"}
+function outputs(){
+  const f=N.flyformer,t=N.transformer,gold=new Set(N.gold_codes||[]);
+  $("#outTitle").textContent="What it produced: "+N.source;
+  $("#outSub").textContent=`${f.n_tokens} tokens. FlyFormer is the connectome model; the transformer is the size-matched control fine-tuned the same way.`;
+  const row=(c)=>`<span class="chip ${c.accept?"ok":""} ${gold.has(c.code)?"gold":""}">${esc(c.code)}</span>`;
+  $("#icdTab").innerHTML=`<thead><tr><th>FlyFormer</th><th>p</th><th>Transformer</th><th>p</th></tr></thead><tbody>`+f.icd.map((c,i)=>`<tr><td>${row(c)} <span class="small mute">${esc(c.name)}</span></td><td class="n">${c.p.toFixed(2)}</td><td>${row(t.icd[i])} <span class="small mute">${esc(t.icd[i].name)}</span></td><td class="n">${t.icd[i].p.toFixed(2)}</td></tr>`).join("")+"</tbody>"+
+    (gold.size?`<caption class="small mute" style="caption-side:bottom;text-align:left;padding-top:8px">Gold codes: ${[...gold].map(esc).join(", ")}</caption>`:"");
+  const cls=(name,a,b)=>`<h3 style="margin-top:6px">${name}</h3><div class="bars" style="margin-top:8px">`+a.slice(0,3).map(x=>{const y=b.find(z=>z.label===x.label);return`<div class="bar"><span>${esc(x.label)}</span><i style="width:${x.p*100}%"></i><span>${pct(x.p)}</span></div><div class="bar"><span class="mute small">transformer</span><i class="t" style="width:${(y?y.p:0)*100}%"></i><span>${y?pct(y.p):"–"}</span></div>`}).join("")+"</div>";
+  $("#clsOut").innerHTML=(N.gold_specialty?`<p class="small mute">Gold specialty: ${esc(N.gold_specialty)}</p>`:"")+cls("Specialty",f.specialty,t.specialty)+cls("Tone (SST-2 head)",f.sentiment,t.sentiment)+
+    `<p class="small mute">The tone head was trained on film reviews (SST-2), so on clinical text it is a curiosity, not a clinical signal.</p>`;
+  const st=f.summary_steps||[];
+  $("#gen").innerHTML=st.map((s,i)=>`<span tabindex="0" data-i="${i}">${esc(s.tok==="<end>"?" ⏎":s.tok)}</span>`).join("")+`<div class="small mute" style="margin-top:8px;font-family:Inter">Transformer: ${esc(t.summary)}</div>`;
+  const show=i=>{document.querySelectorAll("#gen span").forEach(s=>s.classList.toggle("now",+s.dataset.i===i));$("#cand").innerHTML=st[i].cands.map(([w,p])=>`<div class="bar"><span>${esc(JSON.stringify(w))}</span><i style="width:${p*100}%"></i><span>${pct(p)}</span></div>`).join("")};
+  document.querySelectorAll("#gen span[data-i]").forEach(s=>{s.onmouseenter=s.onfocus=s.onclick=()=>show(+s.dataset.i)});if(st.length)show(0);
+  const sec=o=>Object.entries(o.seconds).map(([k,v])=>`${k} ${v.toFixed(2)} s`).join(", ");
+  $("#tTimes").textContent=`Time on ${D.device==="cuda"?"the laptop GPU (RTX 3050)":"CPU"}: FlyFormer ${sec(f)}; transformer ${sec(t)}.`;
+  $("#nnTab").innerHTML="<thead><tr><th>Similarity</th><th>Specialty</th><th>Note description</th></tr></thead><tbody>"+N.neighbours.map(n=>`<tr><td class="n">${n.sim.toFixed(3)}</td><td>${esc(n.specialty)}</td><td class="small">${esc(n.description)}</td></tr>`).join("")+"</tbody>";
+  drawMap();
+}
+const mapC=$("#map"),mc=mapC.getContext("2d");
+function drawMap(){
+  if(!D)return;const b=mapC.getBoundingClientRect();mapC.width=b.width*DPR;mapC.height=b.height*DPR;mc.setTransform(DPR,0,0,DPR,0,0);mc.clearRect(0,0,b.width,b.height);
+  const M=D.vector_db.map;const xs=M.map(p=>p[0]),ys=M.map(p=>p[1]);const q=(a,f)=>[...a].sort((x,y)=>x-y)[Math.floor(a.length*f)];
+  const x0=q(xs,.01),x1=q(xs,.99),y0=q(ys,.01),y1=q(ys,.99);const X=x=>16+(x-x0)/(x1-x0)*(b.width-32),Y=y=>16+(y-y0)/(y1-y0)*(b.height-32);
+  const cnt={};M.forEach(p=>cnt[p[2]]=(cnt[p[2]]||0)+1);const top=Object.entries(cnt).sort((a,b)=>b[1]-a[1]).slice(0,6).map(x=>x[0]);
+  const pal=["#c2185b","#0b6e99","#b26a00","#5b3fb5","#d0461f","#2e7d4f"];const ci=s=>top.indexOf(s);
+  M.forEach(p=>{const i=ci(p[2]);mc.fillStyle=i<0?"rgba(120,108,138,.22)":pal[i]+"99";mc.fillRect(X(p[0])-1.5,Y(p[1])-1.5,3,3)});
+  const lab={};M.forEach(p=>{const i=ci(p[2]);if(i<0)return;(lab[i]=lab[i]||[]).push(p)});
+  mc.font="13px Inter,system-ui,sans-serif";mc.textAlign="center";
+  Object.entries(lab).forEach(([i,ps])=>{const mxv=ps.reduce((a,p)=>a+p[0],0)/ps.length,myv=ps.reduce((a,p)=>a+p[1],0)/ps.length;const x=Math.max(60,Math.min(b.width-60,X(mxv))),y=Math.max(16,Math.min(b.height-8,Y(myv)));
+    mc.fillStyle="#ffffffe6";const w=mc.measureText(top[i]).width+10;mc.fillRect(x-w/2,y-13,w,18);mc.fillStyle=pal[i];mc.fillText(top[i],x,y)});
+  const[qx,qy]=N.map_xy;const px=Math.max(10,Math.min(b.width-10,X(qx))),py=Math.max(10,Math.min(b.height-10,Y(qy)));
+  mc.beginPath();mc.arc(px,py,9,0,7);mc.strokeStyle="#16131c";mc.lineWidth=2;mc.stroke();mc.beginPath();mc.arc(px,py,3,0,7);mc.fillStyle="#16131c";mc.fill();
+  mc.textAlign="left";mc.fillStyle="#16131c";mc.fillText("this note",Math.min(px+13,b.width-70),py+4);
+}
+const roMap=new ResizeObserver(()=>{if(N)drawMap()});roMap.observe(mapC);
+
+function loadNote(i){
+  N=D.notes[i];tokSel=-1;
+  $("#toks").innerHTML=N.trace.tokens.map((t,j)=>`<span data-t="${j}" tabindex="0" role="button">${esc(t)}</span>`).join("");
+  $("#tokSel").innerHTML='<option value="-1">all tokens (mean)</option>'+N.trace.tokens.map((t,j)=>`<option value="${j}">${j+1}: ${esc(JSON.stringify(t))}</option>`).join("");
+  document.querySelectorAll("#toks span").forEach(s=>{const f=()=>selTok(+s.dataset.t);s.onclick=f;s.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();f()}}});
+  outputs();go(si);
+}
+function selTok(j){tokSel=tokSel===j?-1:j;$("#tokSel").value=tokSel;document.querySelectorAll("#toks span").forEach((s,i)=>s.classList.toggle("sel",i===tokSel));seedParticles();panel()}
+
+function statics(){
+  const lo=2.05,hi=2.27;
+  $("#bench").innerHTML=BENCH.map(([n,v,c])=>`<div class="bar" style="grid-template-columns:minmax(0,17em) minmax(0,1fr) 3.4em"><span>${esc(n)}</span><i class="${c==="t"?"t":c==="g"?"g":""}" style="width:${((v-lo)/(hi-lo)*100).toFixed(1)}%"></i><span>${v.toFixed(3)}</span></div>`).join("");
+  $("#down").innerHTML="<thead><tr><th>Task</th><th>TF-IDF</th><th>Transformer</th><th>FlyFormer</th></tr></thead><tbody>"+DOWN.map(r=>`<tr><td>${r[0]}</td>${r.slice(1).map((v,i)=>`<td class="n" ${i===2?'style="color:var(--mag)"':""}>${v==null?"–":v.toFixed(3)}</td>`).join("")}</tr>`).join("")+"</tbody>";
+  const m=Math.max(...COST.map(c=>c[1]));
+  $("#cost").innerHTML=COST.map(([n,v,c])=>`<div class="bar"><span>${esc(n)}</span><i class="${c==="t"?"t":""}" style="width:${(v/m*100).toFixed(1)}%"></i><span>${v.toFixed(0)} ms</span></div>`).join("")+'<p class="small mute">Inference time; the transformer is about 5× faster than FlyFormer-S and 12× faster than FlyMind-5.</p>';
+  $("#todo").innerHTML=TODO.map(([h,b,s])=>`<li><div><h3>${esc(h)}</h3><p class="mute small" style="margin:.3em 0 0">${esc(b)}</p></div><span class="tag ${s.startsWith("needs")?"r":""}">${esc(s)}</span></li>`).join("");
+}
+
+/* ---------- events ---------- */
+$("#play").onclick=()=>setPlay(!playing);
+$("#prev").onclick=()=>{setPlay(false);go(si-1)};$("#next").onclick=()=>{setPlay(false);go(si+1)};
+$("#note").onchange=e=>loadNote(+e.target.value);
+$("#tokSel").onchange=e=>selTok(+e.target.value===-1?tokSel:+e.target.value);
+document.addEventListener("keydown",e=>{if(e.target.closest("select,input,textarea"))return;if(e.key==="ArrowRight"){setPlay(false);go(si+1)}if(e.key==="ArrowLeft"){setPlay(false);go(si-1)}});
+cv.addEventListener("pointermove",e=>{if(!D)return;const b=cv.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;let best=-1,bd=14;
+  D.populations.forEach(p=>{const[px,py]=proj(POS[p.id].x,POS[p.id].y);const d=Math.hypot(px-x,py-y);if(d<bd){bd=d;best=p.id}});hover=best;const tip=$("#tip");
+  if(best<0){tip.style.display="none";return}const p=D.populations[best],a=activity()[best];
+  tip.style.display="block";tip.style.left=Math.min(x+12,b.width-250)+"px";tip.style.top=(y+12)+"px";
+  tip.innerHTML=`<b>${esc(p.name)}</b><br><span class="mute">${esc(p.role)} · ${p.n.toLocaleString()} neurons · ${esc(p.superclass)}</span><br>activity ${(a*100).toFixed(0)}% of this stage's range`});
+cv.addEventListener("pointerleave",()=>{hover=-1;$("#tip").style.display="none"});
+
+statics();
+/* ---------- load data with progress ---------- */
+(async()=>{
+  try{
+    const res=await fetch("data.json");const total=+res.headers.get("Content-Length")||0;const rd=res.body.getReader();let got=0,parts=[];
+    for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;$("#load").textContent=`Loading the recording… ${(got/1048576).toFixed(1)} MB`+(total?` of ${(total/1048576).toFixed(1)} MB`:"")}
+    const buf=new Uint8Array(got);let o=0;for(const p of parts){buf.set(p,o);o+=p.length}
+    D=JSON.parse(new TextDecoder().decode(buf));
+  }catch(e){$("#load").textContent="Could not load the recording.";return}
+  $("#load").remove();ST=stages();layout();
+  $("#steps").innerHTML=ST.map((s,i)=>`<button type="button" role="tab" data-s="${i}">${esc(s.n)}</button>`).join("");
+  document.querySelectorAll("#steps button").forEach(b=>b.onclick=()=>{setPlay(false);go(+b.dataset.s)});
+  $("#note").innerHTML=D.notes.map((n,i)=>`<option value="${i}">${esc(n.source)}</option>`).join("");
+  const v=D.vector_db;
+  $("#vdbSub").textContent=`Every note is turned into one ${v.flyformer.dim}-number vector by FlyFormer's specialty head and stored in an open-source ${v.engine} with ${v.n.toLocaleString()} public MTSamples notes. Search returns the closest notes by cosine similarity.`;
+  $("#mapNote").textContent=`Each dot is an indexed note, placed by the first two principal components of its FlyFormer vector and coloured by specialty (the six largest; grey for the rest). The ring is the selected note.`;
+  const k=[["FlyFormer embedding",v.flyformer.knn10_specialty_acc_dev,""],["Transformer embedding",v.transformer.knn10_specialty_acc_dev,"t"]];
+  $("#knn").innerHTML=k.map(([n,a,c])=>`<div class="bar"><span>${n}</span><i class="${c}" style="width:${a*100}%"></i><span>${pct(a)}</span></div>`).join("")+`<p class="small mute" style="margin-top:4px">n = ${v.flyformer.n_dev} dev notes. For comparison, the trained specialty heads score 79.8% (FlyFormer) and 83.5% (transformer) on their test split.</p>`;
+  $("#foot").textContent=`Recorded ${D.built} from the fine-tuned FlyFormer (${D.model.flyformer.params_M}M parameters, ${D.model.flyformer.P} populations, ${D.model.flyformer.edges_per_brain} connections, ${D.model.flyformer.layers} hops) and the transformer control (${D.model.transformer_params_M}M), weights from Hugging Face. The traced forward pass matches the model's own output to within ${Math.max(...D.notes.map(n=>n.trace.check_max_abs_diff)).toExponential(1)}. Public data only: CodiEsp-en, MTSamples, SST-2. Research prototype, not a medical device.`;
+  loadNote(0);go(0);if(!RM)setPlay(true);
+})();
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,74 @@
+{
+ "codiesp": [
+  {
+   "text": "58-year-old male at the time of transplantation on 5 October 1998. In a peritoneal dialysis program since January of the same year due to progressive CRF secondary to glomerulonephritis type IgA with focal segmental consolidation diagnosed in 1984. Other relevant backgrounds: arterial hypertension diagnosed in 1982, under pharmacological treatment, ischemic heart disease due to coronary artery disease with transcranial angioplasty of the right coronary artery in 1994 (since then asymptomatic, negative subsequent stress tests), type II dyslipidemia. Bilateral cryptorchidism and cryptorchidism intervene in youth. Renal transplantation was uneventful (left kidney in the right iliac fossa with two single patchy arteries and a vein adjoining the external iliac arteries), with an immediate effect on the graft without acute rejection and high clinical toxicity. The patient was treated with cyclosporine 8mg/Kg, mycophenolate mofetil 2gr/day, and prednisone 1mg/Kg, progressively decreasing the numbers in subsequent controls. In September 2000 (two years after transplantation), the patient reported for the first time a feeling of instability in walking and tremors in the hands that progressively increased, starting a neurology service study. At the time of the study, the patient presented gait instability, paresthesias in both lower limbs (LLS) and tremors in hands. Physical examination ",
+   "codes": [
+    "B33",
+    "E78",
+    "G04",
+    "G82",
+    "I10",
+    "I25",
+    "I51",
+    "N02",
+    "N05",
+    "N21",
+    "N31",
+    "Q53",
+    "R20",
+    "R25",
+    "R26",
+    "R39",
+    "R69",
+    "R89",
+    "T86",
+    "Z53",
+    "Z94",
+    "Z99"
+   ]
+  },
+  {
+   "text": "A 22-year-old male patient, with no history of interest except being a regular marijuana smoker, came to the emergency department complaining of increased left pouch intensity after sudden moderate physical exertion and pain 24 hours earlier. No fever or voiding syndrome, no pain irradiation. The patient had no associated neurovegetative cortex and no alterations in the intestinal rhythm. Physical examination showed an apyretic and normotensive pattern, with good skin and mucous coloration. The abdomen is blade and depressible, painless and without masses. The renal fossae are free. The right testicle did not present alterations, while in the left testicle a tumor of 2-3cm in diameter, non-mobile, was observed in the upper pole of the left testicle, with negative transition. Analytically, there was no parameter out of normal. In the testicular ultrasound both testicles show a normal echostructure with preserved Doppler flow, evidencing an extratesticular solid mass, in contact with the upper pole of the left 25mm testicle with vessels in its periphery. The patient was admitted to hospital to complete the study and to filiate the lesion. Preoperative staging was completed with chest X-ray, testicular tumor markers and general laboratory tests, and abdominal-pelvic CT without pathological changes. Then, a surgical exploration was performed via inguinal approach where a left parat",
+   "codes": [
+    "D29",
+    "D49",
+    "F12",
+    "F17",
+    "L98",
+    "N28",
+    "N50",
+    "R50",
+    "R52",
+    "R69"
+   ]
+  },
+  {
+   "text": "A 35-year-old patient was admitted to our emergency department with an ultrasound finding compatible with testicular neoplasia. His personal history included bilateral cryptorchidism that was treated with orchidopexy at 6 and 8 years, respectively, in another center. Endoscopic urethrotomy at age 20. She had recurrent nephritic colic with lithiasis and had even required treatment with ESWL. Ureterectomy was performed at 28 years of age. Smoker of 1 pack of cigarettes/day One month before, she consulted the area urologist for infertility and left testicle nodule of months of evolution that had increased in size in recent weeks. Spermogram showed total azoospermia. Testicular Doppler ultrasound was reported as a right testicle with a 19 x 23 mm mass in the upper pole with increased flow, compatible with testicular tumor and left cord cyst. Physical examination revealed a left testicle with no abnormalities and an epididymis cyst in the head. The right testicle could not be explored because it was in the inguinal canal. The study was completed. The chest X-ray was normal and there was no metastasis in the abdominal-pelvic CT scan. The laboratory analysis did not show any changes in serum hormone levels or tumor markers (alpha-fetoprotein 2.2 ng/ml, beta-HCG 0.0 ng/ml). Right inguinal radical orchiectomy and inguinal biopsy of the left testicle were performed. The macroscopic repor",
+   "codes": [
+    "C79",
+    "D49",
+    "F17",
+    "N23",
+    "N44",
+    "N46",
+    "N50",
+    "Q53",
+    "Z87"
+   ]
+  }
+ ],
+ "mtsamples": [
+  {
+   "text": "EXAM:, Lexiscan Nuclear Myocardial Perfusion Scan.,INDICATION:, Chest pain.,TYPE OF TEST: ,Lexiscan, unable to walk on a treadmill.,INTERPRETATION: , Resting heart rate of 96, blood pressure of 141/76. EKG, normal sinus rhythm, nonspecific ST-T changes, left bundle branch block. Post Lexiscan 0.4 mg injected intravenously by standard protocol. Peak heart rate was 105, blood pressure of 135/72. EKG remains the same. No symptoms are noted.,SUMMARY:,1. Nondiagnostic Lexiscan.,2. Nuclear interpretation as below.,NUCLEAR MYOCARDIAL PERFUSION SCAN WITH STANDARD PROTOCOL:, Resting and stress images were obtained with 10.4, 32.5 mCi of tetrofosmin injected intravenously by standard protocol. Myocardial perfusion scan demonstrates homogeneous and uniform distribution of the tracer uptake. There is no evidence of reversible or fixed defect. Gated SPECT revealed mild global hypokinesis, more pronou",
+   "label": "Radiology"
+  },
+  {
+   "text": "EXAM: ,Three views of the right foot.,REASON FOR EXAM: , Right foot trauma.,FINDINGS: , Three views of the right foot were obtained. There are no comparison studies. There is no evidence of fractures or dislocations. No significant degenerative changes or obstructive osseous lesions were identified. There are no radiopaque foreign bodies.,IMPRESSION: , Negative right foot.",
+   "label": "Radiology"
+  },
+  {
+   "text": "EXAM: , MRI of the brain without contrast.,HISTORY: , Daily headaches for 6 months in a 57-year-old.,TECHNIQUE: ,Noncontrast axial and sagittal images were acquired through the brain in varying degrees of fat and water weighting.,FINDINGS: , The brain is normal in signal intensity and morphology for age. There are no extraaxial fluid collections. There is no hydrocephalus/midline shift. Posterior fossa, 7th and 8th nerve complexes and intraorbital contents are within normal limits. The normal vascular flow volumes are maintained. The paranasal sinuses are clear.,Diffusion images demonstrate no area of abnormally restricted diffusion that suggests acute infarct.,IMPRESSION: , Normal MRI brain. Specifically, no findings to explain the patient's headaches are identified.",
+   "label": "Radiology"
+  }
+ ]
+}

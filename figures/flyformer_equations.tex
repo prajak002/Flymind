@@ -1,0 +1,46 @@
+% FlyFormer per-hop equations (amsmath). Notation: p,i,j populations; t token; h synaptic head.
+% (1) Tokens enter only through the sensory populations S.
+\begin{equation}
+x^{(0)}_{p,t} = \begin{cases} W^{\mathrm{in}}_p\, E[w_t] & p \in \mathcal{S} \\ 0 & \text{otherwise}\end{cases}
+\end{equation}
+
+% (2) Membrane: each population adds a learned weighted sum of its own last S states.
+\begin{equation}
+\tilde{x}_{p,t} = \hat{x}_{p,t} + \sum_{s=1}^{S} w_{p,s} \odot \hat{x}_{p,t-s}, \qquad \hat{x} = \mathrm{RMSNorm}_p(x)
+\end{equation}
+
+% (3) Temporal attention: one RoPE head per population, over earlier tokens of the same document.
+\begin{equation}
+x_p \leftarrow x_p + W^{O}_p\, \operatorname{softmax}\!\left(\frac{R(q_p)\, R(k_p)^{\top}}{\sqrt{d_h}} + M^{\mathrm{causal}}\right) v_p
+\end{equation}
+
+% (4) Synaptic logits: content + learned anatomy correction B + connectome prior Pi, gated by neuromodulation m_t; M = 0 on real edges, -inf elsewhere.
+\begin{equation}
+\ell^{h}_{ij,t} = \frac{q^{h}_{i,t} \cdot k^{h}_{j,t}}{\sqrt{d_h}} + B^{h}_{ij} + \left(g^{h} + \tanh m^{h}_{t}\right) \Pi_{ij} + \mathcal{M}_{ij}
+\end{equation}
+
+% (5) Neuromodulation: the mean state of the modulatory populations sets each head's gain.
+\begin{equation}
+m_t = \bar{h}_{\mathcal{N},t}\, W^{\mathrm{mod}}, \qquad \mathcal{N} = \{\text{DAN},\ \text{CX}\}
+\end{equation}
+
+% (6) Dale's law: sigma_ij = +1 excitatory or -1 inhibitory; learned synaptic strength in [0.1, 5].
+\begin{equation}
+\alpha^{h}_{ij,t} = \operatorname{softmax}_j\!\left(\ell^{h}_{ij,t}\right)\, \sigma_{ij}\left(0.1 + 4.9\, \operatorname{sigmoid}(\rho_{ij})\right)
+\end{equation}
+
+% (7) Synaptic attention: each population reads only its real presynaptic partners (4 heads).
+\begin{equation}
+x_{i,t} \leftarrow x_{i,t} + W^{O}_i \left[\, \sum_{j} \alpha^{h}_{ij,t}\, v^{h}_{j,t} \right]_{h=1}^{4}
+\end{equation}
+
+% (8) Population MLP, private to each population (or a per-population mixture of experts).
+\begin{equation}
+x_p \leftarrow x_p + W^{2}_p\, \phi\!\left(W^{1}_p\, \operatorname{RMSNorm}_p(x_p)\right)
+\end{equation}
+
+% (9) Predictions come only from the descending populations D, through the tied embedding E.
+\begin{equation}
+p(w_{t+1} \mid w_{\le t}) = \operatorname{softmax}\!\left(E^{\top}\, W^{\mathrm{out}}\, [\, x^{(L)}_{p,t} \,]_{p \in \mathcal{D}}\right)
+\end{equation}
+

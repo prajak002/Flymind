@@ -10,12 +10,68 @@
 [![synapses](https://img.shields.io/badge/connections-6.24M-informational)](#2-the-connectome-substrate)
 [![python](https://img.shields.io/badge/python-%E2%89%A53.10-yellow)](pyproject.toml)
 [![pytorch](https://img.shields.io/badge/PyTorch-%E2%89%A52.3-orange)](pyproject.toml)
+<br/>
+[![tests](https://img.shields.io/badge/tests-pytest-brightgreen)](tests)
+[![data](https://img.shields.io/badge/data-public%20only-success)](#12-acknowledgements-and-data-sources)
+[![seeds](https://img.shields.io/badge/claims-3%2B%20seeds%20%C2%B7%20shuffled%20%26%20transformer%20controls-lightgrey)](#0-latest-results-december-2026)
+[![status](https://img.shields.io/badge/status-active%20research-purple)](docs/RESEARCH_PROPOSAL.md)
+[![weights](https://img.shields.io/badge/%F0%9F%A4%97%20weights-Hugging%20Face-ffd21e)](https://huggingface.co/Pras13/flymind-10m-benchmark)
 
 **Can the real wiring diagram of an insect brain serve as the computational core of a language model?<br/>Which neuron model works inside it, and does biological wiring beat random wiring at equal size?**
 
-[Abstract](#abstract) · [Architecture](#3-system-architecture) · [Models](#4-model-family) · [Protocol](#5-experimental-protocol) · [Results](#6-results-v010) · [Reproduce](#8-reproducibility) · [Roadmap](#10-roadmap) · [Cite](#11-citation)
+[Latest](#0-latest-results-december-2026) · [Abstract](#abstract) · [Architecture](#3-system-architecture) · [Models](#4-model-family) · [Protocol](#5-experimental-protocol) · [Results](#6-results-v010) · [Reproduce](#8-reproducibility) · [Roadmap](#10-roadmap) · [Proposal](docs/RESEARCH_PROPOSAL.md) · [Cite](#11-citation)
+
+<br/>
+
+<img src="figures/flyformer_architecture.png" alt="FlyFormer architecture: the fruit-fly connectome as a Transformer's residual stream" width="760"/>
+
+<sub><b>FlyFormer</b>: 166,700 MaleCNS neurons coarse-grained to 64 populations; cross-population mixing is restricted to the 521 real, Dale-signed pathways.</sub>
 
 </div>
+
+---
+
+> [!NOTE]
+> **News, December 2026**
+> - 🧪 **Pretraining distillation** from SmolLM2-1.7B: −3.4 to −5.0% bits/byte for FlyFormer-S on every domain and every seed, but the shuffled wiring gains just as much ([results](#0-latest-results-december-2026)).
+> - 🧭 **New research direction**: from "a fly-wired LM" to *which circuits of the connectome buy which capabilities* (mushroom-body one-shot memory, central-complex binding, in-silico lesions): [`docs/RESEARCH_PROPOSAL.md`](docs/RESEARCH_PROPOSAL.md).
+> - 🧬 **`--fs-mask prior`**: the wiring as an initialisation rather than a hard mask.
+> - 🩺 **Clinical tasks** on public data (CodiEsp-en ICD-10, MTSamples, SST-2) and a Streamlit playground ([`deploy/`](deploy)).
+
+---
+
+## 0. Latest results (December 2026)
+
+FlyFormer-S, 10M pretraining tokens, Track A protocol, **bits/byte (lower is better), mean of 3 seeds**.
+Seed spread at this budget is about 1.5%, so smaller gaps are not claimed.
+
+| Model | FineWeb | Dolma | PMC | Sangraha (hi) |
+|---|---:|---:|---:|---:|
+| Real wiring | 2.108 | 2.221 | 1.937 | 1.406 |
+| Shuffled wiring (control) | 2.114 | 2.227 | 1.936 | 1.421 |
+| Dense state, wiring ignored (control) | 2.084 | 2.199 | 1.911 | 1.287 |
+| **Real wiring + distillation** | **2.030** | **2.136** | **1.840** | **1.358** |
+| Shuffled wiring + distillation (control) | 2.033 | 2.138 | 1.851 | 1.371 |
+| Transformer 5L + distillation (control) | *running* | *running* | *running* | *running* |
+
+**Reading.** Distillation is a clear training win (every seed, every domain), but real and shuffled wiring stay within
+noise of each other, with or without a teacher, and the dense state beats the hard mask. The connectome's value has to
+be shown on capabilities its circuits are known for, not on perplexity: see the [research proposal](docs/RESEARCH_PROPOSAL.md).
+
+<details>
+<summary><b>Clinical and NLP tasks</b> (public data, one run each)</summary>
+
+| Task | TF-IDF | Transformer 5L | FlyFormer |
+|---|---:|---:|---:|
+| ICD-10 micro-F1 (CodiEsp-en) | **0.357** | 0.285 | 0.193 |
+| ICD-10 P@5 | **0.386** | 0.322 | 0.186 |
+| Specialty accuracy (MTSamples) | **0.848** | 0.835 | 0.798 |
+| Sentiment accuracy (SST-2) | **0.812** | 0.705 | 0.646 |
+| Summarisation ROUGE-L (MTSamples; lead-1 = 0.291) | n/a | **0.344** | 0.309 |
+
+Full table, costs and the distillation setup: [`reports/RESULTS.md`](reports/RESULTS.md).
+
+</details>
 
 ---
 
@@ -29,6 +85,7 @@ In the v0.1.0 benchmark (10M pretraining tokens, one seed per run), the best con
 
 ## Contents
 
+0. [Latest results (December 2026)](#0-latest-results-december-2026)
 1. [Research questions and hypotheses](#1-research-questions-and-hypotheses)
 2. [The connectome substrate](#2-the-connectome-substrate)
 3. [System architecture](#3-system-architecture)
@@ -92,7 +149,7 @@ flowchart LR
         D2["FineWeb-Edu<br/>26.5%"]
         D3["Sangraha (Hindi)<br/>26.4%"]
         D4["Dolma 3<br/>11.8%"]
-        D5["MIMIC-IV ICD-10<br/>(gated: --mimic-dua-ack)"]
+        D5["Clinical tasks (public)<br/>CodiEsp-en · MTSamples · SST-2"]
     end
     subgraph CONN["Connectome layer"]
         direction TB
@@ -335,9 +392,14 @@ Flymind/
 │   ├── prepare_male_flybrain.py  #   connectome download and preprocessing
 │   ├── bench_report.py           #   ranked comparison table
 │   ├── bench.sh                  #   phase-by-phase benchmark driver
+│   ├── flytasks.py               #   multi-task heads (ICD-10, specialty, sentiment, summarisation), TF-IDF baseline
+│   ├── flyqira.py                #   QIRA-Fly
 │   ├── flybrain_distill.py       #   Experiment 1: distillation into the female FlyWire brain
 │   └── flycolony*.py             #   large-colony entry points (XL presets)
-├── scripts/                      # exact launch scripts of published runs
+├── scripts/                      # exact launch scripts of published runs (run_*.sh), run tracker, HF upload
+├── tests/                        # python -m pytest tests
+├── deploy/ · app/                # Streamlit app and NLP playground (token-protected)
+├── figures/                      # architecture figure, equations and their generators
 ├── results/
 │   └── <benchmark>/v<X.Y.Z>/     # immutable once tagged
 │       ├── summary.md / .csv     #   main table + exact commands
@@ -345,7 +407,7 @@ Flymind/
 │       └── runs/<run>/           #   eval.json · probe/ · train.log · train_stats.json
 ├── dist/                         # packaged result sets + .sha256
 ├── reports/                      # slide decks and HTML reports
-├── docs/                         # ARCHITECTURES.md (full equations) · four-week plan
+├── docs/                         # ARCHITECTURES.md (full equations) · RESEARCH_PROPOSAL.md · FlyMind-5 proposal
 ├── CHANGELOG.md · VERSION · pyproject.toml
 ```
 
@@ -355,13 +417,18 @@ Flymind/
 
 ## 10. Roadmap
 
-| Version | Experiment | Answers |
+| | Experiment | Answers |
 |---|---|---|
-| v0.1.1 | attnff with shuffled wiring; 2 more seeds of ff and ff-shuffled | RQ3 with statistical power |
-| v0.2.0 | 32k tokenizer and bits-per-byte; 100M-token runs of attnff, ff and transformer-5L | Whether the rankings survive a realistic budget |
-| v0.3.0 | Clinical track: ICD-10 coding probe (MIMIC-IV, credentialed) and MedQA | Domain relevance for medical coding |
-| v0.4.0 | Fused connectome-attention kernel; multi-brain (10 and 50) colonies | Efficiency and the scaling of brain count |
+| ✅ | FlyFormer / FlyFormer-S, 3 seeds, shuffled, dense and size-matched transformer controls; bits-per-byte with the 49k tokenizer | RQ3 with 3 seeds: real ≈ shuffled within noise |
+| ✅ | Clinical tasks on public data: CodiEsp-en ICD-10, MTSamples specialty and summarisation, SST-2 | Domain relevance: FlyFormer currently trails TF-IDF and the transformer |
+| ✅ | Pretraining distillation from SmolLM2-1.7B (real, shuffled, transformer; 3 seeds) | Distillation helps; wiring effect still within noise |
+| 🔄 | Wiring as a prior (`--fs-mask prior`) vs hard mask vs dense | Is the connectome better as an initialisation than as a constraint? |
+| 🔜 | Mushroom-body pilot: one-shot learning of rare ICD-10 codes, real vs degree-preserving rewired vs random expansion | Does the measured memory circuit beat random expansion and transformers on the long tail? |
+| 🔜 | Central-complex wiring on SCAN, COGS, CLUTRR | Variable binding and systematic generalisation |
+| 🔜 | In-silico lesions of named cell types vs published fly lesion phenotypes | A mechanistic, interpretable account of what each circuit does |
 | Exploratory | Use the trained connectome models to predict recorded fly neural activity | Whether the connectome prior helps where biology, not language, is the target |
+
+Details and requirements for each claim: [`docs/RESEARCH_PROPOSAL.md`](docs/RESEARCH_PROPOSAL.md).
 
 ---
 
@@ -390,3 +457,13 @@ Please also cite the connectome: Berg et al., *MaleCNS v1.0*, Janelia Research C
 **Data.** HuggingFaceFW/fineweb-edu · allenai/dolma3_mix-6T · common-pile/pubmed (PMC OA) · ai4bharat/sangraha · nirantk/chaii-hindi-and-tamil-question-answering · google/xquad. MIMIC-IV-Note is supported by the code but excluded from all released runs because of its licence.
 
 **Methods.** Gated Neuromodulatory Connectome Attention (GNCA) · Bellec et al. 2018/2020 (surrogate gradients for recurrent spiking networks) · Hoffmann et al. 2022 (compute-optimal scaling, for interpreting the token budget).
+
+---
+
+<div align="center">
+
+<sub>Built on the MaleCNS v1.0 connectome (Janelia, CC-BY 4.0) · Research use only, not a medical device · Public data only</sub>
+
+<sub>If FlyMind is useful to you, please ⭐ the repository and cite it (GitHub's <i>Cite this repository</i> button reads <a href="CITATION.cff"><code>CITATION.cff</code></a>).</sub>
+
+</div>
