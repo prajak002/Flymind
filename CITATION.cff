@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use FlyMind, please cite it as below, and also cite the MaleCNS v1.0 connectome (Berg et al., Janelia Research Campus, 2026)."
+type: software
+title: "FlyMind: Connectome-Constrained Language Models on the Male Drosophila Central Nervous System"
+authors:
+  - name: "FlyMind contributors"
+version: 0.1.0
+date-released: 2026-12-09
+repository-code: "https://github.com/prajak002/Flymind"
+keywords:
+  - connectome
+  - drosophila
+  - language models
+  - neuro-ai
+  - biologically constrained neural networks
+  - clinical nlp
