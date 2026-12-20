@@ -81,22 +81,26 @@ def main():
     if "real" not in means:
         return
     A = {s: val[("real", s)] for s in SEEDS if ("real", s) in val}
-    ctrl = {k: v for k, v in means.items() if k != "real"}
-    print("\nRule (section 4), on the runs present:")
-    r1 = all(a_mean < v for v in ctrl.values())
-    print(f"  1. A has the lowest mean of all arms: {r1}")
+    ctrl = {}                                       # control arm -> (its mean - A's mean) on the seeds both have
+    for arm in means:
+        common = [s for s in SEEDS if (arm, s) in val and s in A]
+        if arm != "real" and common:
+            ctrl[arm] = st.mean(val[(arm, s)] for s in common) - st.mean(A[s] for s in common)
+    print("\nRule (section 4), on the runs present, every arm compared with A on the seeds both have:")
+    r1 = all(v > 0 for v in ctrl.values())
+    print(f"  1. A lowest of all arms: {r1}")
     paired = [(arm, s) for arm in ("nograph", "rew1", "randpart", "maskonly", "prioronly", "shuf") for s in A
               if (arm, s) in val]
     lose = [f"{arm}-s{s}" for arm, s in paired if not A[s] < val[(arm, s)]]
     print(f"  2. A lower on every paired seed ({len(paired)} pairs): {not lose}" + (f"  (fails: {', '.join(lose)})" if lose else ""))
-    rew = [means[k] for k in ("rew1", "rew2", "rew3", "rew4", "rew5") if k in means]
-    rank = 1 + sum(v < a_mean for v in rew)
-    print(f"  3. A below all rewired graphs: {all(a_mean < v for v in rew)}  (A ranks {rank} of {len(rew) + 1})")
+    rew = [ctrl[k] for k in ("rew1", "rew2", "rew3", "rew4", "rew5") if k in ctrl]
+    rank = 1 + sum(v < 0 for v in rew)
+    print(f"  3. A below all rewired graphs: {all(v > 0 for v in rew)}  (A ranks {rank} of {len(rew) + 1})")
     if len(A) > 1 and ctrl:
         spread = max(A.values()) - min(A.values())
         best = min(ctrl, key=ctrl.get)
-        gap = ctrl[best] - a_mean
-        print(f"  4. gap to best control ({ARMS[best]}) {gap:+.4f} > A's seed range {spread:.4f}: {gap > spread}")
+        print(f"  4. gap to the closest control ({ARMS[best]}) {ctrl[best]:+.4f} > A's seed range {spread:.4f}: "
+              f"{ctrl[best] > spread}")
     rec = {}
     for (arm, s) in runs:
         p = os.path.join(a.out, f"{arm}-s{s}", "eval.json")
