@@ -41,6 +41,17 @@ wiring is best (2.084). That counts against the fly, and the gate should state i
   population matrix of about out-degree × in-degree (close to rank 1), so the top-k mask probably gives every
   population the same hub inputs. That is a degenerate graph, not "a random graph with the same links", and it may
   explain the 2.4% gap. Before spending GPU time, check this on the cached population graphs (CPU only, about 1 minute).
+- **Checked on 2026-12-20 (`scripts/check_shuffle_degeneracy.py`, full male CNS): the shuffle is degenerate.**
+
+  | graph | links | inputs shared between populations (Jaccard) | links from the 5 biggest hubs | modularity | top singular share |
+  |---|---|---|---|---|---|
+  | real | 521 | 0.10 | 19% | 0.58 | 0.47 |
+  | neuron-level shuffle, seeds 0/1/2 | 622 | 0.80 | 50% | 0.00 | 0.70 |
+  | population rewiring, graphs 1–5 | 521 | 0.09 | 19% | 0.38–0.40 | 0.34–0.42 |
+
+  Every shuffled population takes nearly the same hub inputs, and the community split puts 60 of the 64
+  populations in one brain. The old "real beats shuffled by 2.4%" compares against this hub graph, not a fair random
+  graph. Arm G keeps it only for continuity; the decision rests on C (rewired) and D (random partition).
 
 **2.3 Model 5 must say at which level the graph is rewired.** The graph the model uses is the 64-node population mask
 (about 521 links). Rewire **that** graph: keep each population's in-degree and out-degree, the excitatory/inhibitory
@@ -111,8 +122,10 @@ graph arm because graph swaps do not change parameter shapes), `--tokenizer smol
 | F | all links allowed, fly starting weights | `--f5-mask prior`* | 3 |
 | G | old neuron-level shuffle, a new graph per seed, for continuity | `--wiring shuffled --shuffle-seed s`* | 3 |
 
-Total: 25 runs × 100M tokens = 2.5B tokens. At about 5k tok/s per lane with 3 lanes in parallel this is about 2 days
-on the H200 (rough; measure FlyMind-5 speed with a 10-minute run first).
+Total: 25 runs × 100M tokens = 2.5B tokens. Measured on the H200 (2026-12-20): one lane trains at 7.5k tok/s, and four
+lanes together at about 13–14k tok/s with the GPU at 100%, so the grid takes about 50 hours. The script runs one
+queue (deciding arms first) with `LANES` workers. On the real graph every arm has 47,854,520 parameters, and the
+link-matched arms have 336 links inside brains, the same as real (the app's graph gives 346).
 
 **Evaluation:** FineWeb bits/byte (headline); in-context recall without extra training (64 random key-value token
 pairs, then each key again; accuracy and the log-likelihood of the right value, written to `eval.json` with the graph
