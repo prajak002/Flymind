@@ -114,8 +114,10 @@ def load_graph(a):
         pre, post, syn = remap[pre[m]], remap[post[m]], syn[m]
         neu = neu.iloc[sel].reset_index(drop=True)
     n = len(neu)
+    if a.wiring == "rewired" and getattr(a, "arch", "") not in ("flyformer", "flymind5", "flyslice", "hybrid"):
+        raise SystemExit("--wiring rewired rewires the population graph: only for flyformer, flymind5, flyslice and hybrid")
     if a.wiring == "shuffled":                               # control: same degrees and weights, random targets
-        post = np.random.default_rng(0).permutation(post)
+        post = np.random.default_rng(int(getattr(a, "shuffle_seed", 0))).permutation(post)
         key = pre * n + post
         ok = pre != post
         key, syn = key[ok], syn[ok]
@@ -1053,12 +1055,65 @@ def population_assignment(g, P):
     return pop, np.array(names)
 
 
+def sensory_hops(mask, in_p):
+    """Hops from the sensory populations to every population along mask[target, source] (99 = unreachable)."""
+    P = len(mask)
+    dist = np.full(P, 99); dist[in_p] = 0; frontier = set(np.asarray(in_p).tolist()); d = 0
+    while frontier:
+        d += 1
+        nxt = {i for i in range(P) if dist[i] == 99 and mask[i, list(frontier)].any()}
+        for i in nxt:
+            dist[i] = d
+        frontier = nxt
+    return dist
+
+
+def rewire_population_graph(pg, seed, swaps=20):
+    """Gate 0 control: a random graph with the links of the population graph. Double-edge swaps exchange the sources
+    of two links, so every population keeps its number of inputs and of outputs; a link keeps its target, its synapse
+    count and its Dale balance, so the weights and the excitatory share are those of the real graph. Roles,
+    population sizes and self-links do not change."""
+    P = int(pg["P"])
+    mask, eye = np.asarray(pg["mask"], bool), np.eye(P, dtype=bool)
+    S, dale = np.asarray(pg["S"], np.float64), np.asarray(pg["dale"], np.float32)
+    tgt, src = np.where(mask & ~eye)
+    w, dl = S[tgt, src].copy(), dale[tgt, src].copy()
+    have = set(zip(tgt.tolist(), src.tolist()))
+    rng = np.random.default_rng(int(seed))
+    for _ in range(swaps * len(tgt)):
+        i, j = (int(v) for v in rng.integers(len(tgt), size=2))
+        ti, si, tj, sj = int(tgt[i]), int(src[i]), int(tgt[j]), int(src[j])
+        if ti == sj or tj == si or (ti, sj) in have or (tj, si) in have:
+            continue
+        have -= {(ti, si), (tj, sj)}
+        have |= {(ti, sj), (tj, si)}
+        src[i], src[j] = sj, si
+    m2 = eye.copy(); m2[tgt, src] = True
+    S2 = np.where(eye, S, 0.0); S2[tgt, src] = w
+    d2 = np.ones((P, P), np.float32); d2[tgt, src] = dl
+    Sk = np.where(m2, S2, 0.0) + np.eye(P) * 1e-3
+    out = dict(pg)
+    out.update(mask=m2, S=S2.astype(np.float32), dale=d2, n_edges=np.int64(m2.sum()),
+               prior=np.log(Sk / Sk.sum(1, keepdims=True) + 1e-9).astype(np.float32),
+               hops_to_output=np.int64(sensory_hops(m2, pg["inp"])[np.asarray(pg["outp"])].min()))
+    return out
+
+
 def population_graph(g, a, g_real=None):
     """Coarse-grained connectome of one brain: P populations, the strongest real projections between them,
     Dale-sign balance and log-synapse prior per projection. Cached in data_dir."""
+    if a.wiring == "rewired":                                         # control built from the real population graph
+        real = dict(population_graph(g, argparse.Namespace(**{**vars(a), "wiring": "real"}), g_real))
+        real["S"] = brain_synapses(g, real)                           # caches written before FlyMind-5 have no S
+        out = rewire_population_graph(real, getattr(a, "rewire_seed", 0))
+        if hasattr(a, "f5_brains"):                                   # links the real communities keep inside brains:
+            com = brain_communities(real["S"], real, a)[0]            # the target of --f5-match-links
+            out["match_links"] = np.int64((real["mask"] & (com[:, None] == com[None, :])).sum() - int(real["P"]))
+        return out
     P = a.pops
     tag = f"P{P}_k{a.syn_k}_min{a.min_syn}_sub{a.subsample_neurons}_v{POP_CACHE_VERSION}"
-    cache = os.path.join(a.data_dir, f"popgraph_{tag}_{a.wiring}.npz")
+    sseed = int(getattr(a, "shuffle_seed", 0)) if a.wiring == "shuffled" else 0
+    cache = os.path.join(a.data_dir, f"popgraph_{tag}_{a.wiring}{f'_s{sseed}' if sseed else ''}.npz")
     if os.path.exists(cache):
         z = np.load(cache, allow_pickle=True)
         return {k: z[k] for k in z.files}
@@ -1088,13 +1143,7 @@ def population_graph(g, a, g_real=None):
     dale = np.where(S > 0, (2 * Ex - S) / np.maximum(S, 1e-9), 1.0)
     np.fill_diagonal(dale, 1.0)
     in_p, out_p = np.where(roles == "input")[0], np.where(roles == "output")[0]
-    dist = np.full(P, 99); dist[in_p] = 0; frontier = set(in_p.tolist()); d = 0
-    while frontier:                                                    # hops sensory -> each population
-        d += 1
-        nxt = {i for i in range(P) if dist[i] == 99 and mask[i, list(frontier)].any()}
-        for i in nxt:
-            dist[i] = d
-        frontier = nxt
+    dist = sensory_hops(mask, in_p)                                    # hops sensory -> each population
     out = dict(P=np.int64(P), mask=mask, prior=prior.astype(np.float32), dale=dale.astype(np.float32),
                roles=roles, pop=pop, inp=in_p, outp=out_p, mod=np.where(roles == "mod")[0],
                hops_to_output=np.int64(dist[out_p].min()), n_edges=np.int64(mask.sum()), S=S.astype(np.float32))
@@ -1537,16 +1586,67 @@ def greedy_communities(W, n):
     return lab, float(q)
 
 
-def brain_partition(S, pg, a):
-    """Population -> brain id, brains ordered by neuron count (largest first)."""
+def brain_communities(S, pg, a):
+    """Population -> community of the graph, communities ordered by neuron count (largest first)."""
     P, n = int(pg["P"]), int(a.f5_brains)
     lab, q = greedy_communities(S, n)
     size = np.bincount(pg["pop"], minlength=P).astype(np.float64) if "pop" in pg else np.ones(P)
     order = np.argsort([-size[lab == b].sum() for b in range(n)], kind="stable")
-    lab = np.argsort(order)[lab]
-    if a.f5_partition == "random":                                    # same group sizes, random membership
-        lab = lab[np.random.default_rng(int(a.f5_part_seed)).permutation(P)]
+    return np.argsort(order)[lab], q
+
+
+def brain_partition(S, pg, a):
+    """Population -> brain id. real: graph communities; random: same sizes, random membership; equal: random
+    groups of equal size (no community information at all)."""
+    P, n = int(pg["P"]), int(a.f5_brains)
+    lab, q = brain_communities(S, pg, a)
+    rng = np.random.default_rng(int(a.f5_part_seed))
+    if a.f5_partition == "random":
+        lab = lab[rng.permutation(P)]
+    if a.f5_partition == "equal":
+        lab = rng.permutation(np.arange(P) % n)
     return lab, q
+
+
+def brain_links(pg, lab, a, S=None):
+    """Links inside the brains of FlyMind-5 -> mask, log-prior and Dale balance [target, source], links added.
+      --f5-mask real    the links of the population graph that stay inside a brain
+                dense   every pair inside a brain, no prior, the Dale balances of the real links dealt out at random
+                prior   every pair inside a brain; real links start at their strength, the rest at the weakest one
+      --f5-match-links  (real mask) random links are added inside the brains until there are as many as the
+                        communities of the REAL graph keep, so a random partition or a rewired graph (weaker
+                        communities, more links cut) is not also a sparser model
+      --f5-syn-prior zero   the kept links start equal instead of at their synapse counts"""
+    P = int(pg["P"])
+    mode, eye = getattr(a, "f5_mask", "real"), np.eye(P, dtype=bool)
+    pm = np.asarray(pg["mask"], bool) & ~eye
+    same = lab[:, None] == lab[None, :]
+    rng = np.random.default_rng(int(a.f5_part_seed) + 7919)
+    prior, dale = np.asarray(pg["prior"], np.float32).copy(), np.asarray(pg["dale"], np.float32).copy()
+    live_prior, live_dale, added = prior[pm], dale[pm], 0
+    if mode == "real":
+        mask = (pm & same) | eye
+        if getattr(a, "f5_match_links", 0):
+            com = brain_communities(brain_synapses(None, pg) if S is None else S, pg, a)[0]
+            want = int(pg["match_links"]) if "match_links" in pg else int((pm & (com[:, None] == com[None, :])).sum())
+            free = np.argwhere(same & ~mask)
+            pick = free[rng.permutation(len(free))[: max(0, want - int((mask & ~eye).sum()))]]
+            added = len(pick)
+            mask[pick[:, 0], pick[:, 1]] = True
+            prior[pick[:, 0], pick[:, 1]] = np.median(live_prior)
+            dale[pick[:, 0], pick[:, 1]] = rng.choice(live_dale, added)
+    else:
+        mask = same | eye
+        if mode == "dense":
+            prior = np.zeros((P, P), np.float32)
+            dale = rng.choice(live_dale, (P, P)).astype(np.float32)
+        else:
+            prior = np.where(pm | eye, prior, live_prior.min()).astype(np.float32)
+            dale = np.where(pm, dale, 1.0).astype(np.float32)
+    if getattr(a, "f5_syn_prior", "real") == "zero":
+        prior = np.zeros((P, P), np.float32)
+    dale[eye] = 1.0
+    return mask, np.where(mask, prior, 0.0).astype(np.float32), dale, added
 
 
 def f5_scan(la, b):
@@ -1771,7 +1871,7 @@ class FlyMind5(TiedLMMixin, nn.Module):
         brains = [np.where(lab == b)[0] for b in range(nb)]
         assert all(len(b) for b in brains), "empty brain"
         same = lab[:, None] == lab[None, :]
-        mask = (pg["mask"] & same) | np.eye(P, dtype=bool)
+        mask, prior, dale, added = brain_links(pg, lab, a, S)
         Sb = np.array([[S[np.ix_(bi, bj)].sum() for bj in brains] for bi in brains]) + 1e-9     # [receiver, sender]
         share = Sb / Sb.sum(1, keepdims=True)
         R = np.log(share + 1e-3) if a.f5_prior == "real" else np.zeros((nb, nb))
@@ -1780,9 +1880,16 @@ class FlyMind5(TiedLMMixin, nn.Module):
                 "wiring", "subsample_neurons", "f5_brains", "f5_partition", "f5_part_seed", "f5_hpa", "f5_prior",
                 "f5_window", "f5_sum_dim", "f5_route_heads", "f5_gates", "f5_route", "f5_div", "f5_pred", "f5_align")
         self.cfg = {k: getattr(a, k) for k in keys}
-        self.cfg.update(tokenizer=getattr(a, "tokenizer", "qwen"), vocab=vocab)
+        self.cfg.update(tokenizer=getattr(a, "tokenizer", "qwen"), vocab=vocab, f5_mask=getattr(a, "f5_mask", "real"),
+                        f5_syn_prior=getattr(a, "f5_syn_prior", "real"), f5_match_links=getattr(a, "f5_match_links", 0),
+                        rewire_seed=getattr(a, "rewire_seed", 0), shuffle_seed=getattr(a, "shuffle_seed", 0))
         roles = pg["roles"]
-        self.pg_info = {"P": P, "modularity": round(q, 4), "within_brain_share": round(float(S[same].sum() / S.sum()), 4),
+        off = mask & ~np.eye(P, dtype=bool)
+        self.pg_info = {"P": P, "wiring": a.wiring, "graph_links": int(np.asarray(pg["mask"], bool).sum()) - P,
+                        "links_in_brains": int(off.sum()), "links_added": int(added),
+                        "excitatory_share": round(float((dale[off] > 0).mean()), 4) if off.any() else None,
+                        "hops_sensory_to_descending": int(pg["hops_to_output"]) if "hops_to_output" in pg else None,
+                        "modularity": round(q, 4), "within_brain_share": round(float(S[same].sum() / S.sum()), 4),
                         "brains": [{"pops": int(len(b)), "sensory": int((roles[b] == "input").sum()),
                                     "descending": int((roles[b] == "output").sum())} for b in brains],
                         "routing_prior": np.round(share, 3).tolist(), "labels": lab.tolist()}
@@ -1791,8 +1898,6 @@ class FlyMind5(TiedLMMixin, nn.Module):
         self.n_in = len(pg["inp"])
         self.inject = nn.Parameter(torch.randn(D, self.n_in * d) / math.sqrt(D))    # token -> sensory populations
         self.rest = nn.Parameter(torch.randn(P, 1, 1, d) * 0.02)
-        prior = np.where(mask, pg["prior"], 0.0).astype(np.float32)
-        dale = np.asarray(pg["dale"], np.float32)
         self.blocks = nn.ModuleList(F5Block(P, d, mask, prior, dale, brains, R, a) for _ in range(a.layers))
         self.n_out = PopNorm(len(self.outp), d)
         self.readout = nn.Linear(len(self.outp) * d, D, bias=False)                 # descending populations -> stream
@@ -1975,8 +2080,150 @@ class FlySlice(TiedLMMixin, nn.Module):
         return x.transpose(0, 1)[-n_new:], [ids, reset], x.new_zeros(())
 
 
+# ============================================================================ Gate 0b host: a modern linear-recurrent hybrid
+# Gated DeltaNet layers (fla, Triton kernels) with one full-attention layer every --hy-attn-every layers, the layout of
+# current hybrids (Qwen3-Next, Nemotron-H). The fly graph is the ONLY thing that changes between Gate 0b arms: it masks
+# the MLP channel mixing of the recurrent layers. Both MLP projections are block-sparse over the 64 populations
+# (hidden population i reads input population j, output population i reads hidden population j, only where the
+# population graph has the link j -> i), so every MLP is two hops through the graph. Attention layers stay dense.
+#   --hy-graph plain     dense MLPs (the plain hybrid; every link allowed, no prior)
+#              fly       the real population graph; blocks start at their synapse strength (as FlyFormer-S)
+#              flymask   the real graph's links, every block starting equal (mask without fly starting weights)
+#              rewired   a population-level rewiring (--rewire-seed k), with the weights it carries
+#              random    as many links as the real graph, placed uniformly at random (--hy-graph-seed), equal starts
+def hybrid_graph(g, a):
+    """(mask [P, P] target x source with self-links, block gain [P, P], info) for --hy-graph."""
+    P, mode = int(a.pops), a.hy_graph
+    if mode == "plain":
+        return np.ones((P, P), bool), np.ones((P, P)), {"P": P, "graph": "plain", "links": P * P - P}
+    pg = population_graph(g, argparse.Namespace(**{**vars(a), "wiring": "rewired" if mode == "rewired" else "real"}))
+    eye = np.eye(P, dtype=bool)
+    pm = np.asarray(pg["mask"], bool) | eye
+    if mode == "random":
+        rng = np.random.default_rng(int(a.hy_graph_seed))
+        off = np.argwhere(~eye)
+        pick = off[rng.permutation(len(off))[: int((pm & ~eye).sum())]]
+        pm = eye.copy()
+        pm[pick[:, 0], pick[:, 1]] = True
+    share = np.where(pm, np.exp(np.asarray(pg["prior"], np.float64)), 0.0)
+    share = share / np.maximum(share.sum(1, keepdims=True), 1e-12)
+    gain = np.sqrt(share * pm.sum(1, keepdims=True))                    # 1 = an average partner
+    if mode in ("flymask", "random"):
+        gain = np.ones((P, P))
+    info = {"P": P, "graph": mode, "links": int((pm & ~eye).sum()), "rewire_seed": int(a.rewire_seed) if mode == "rewired" else None,
+            "hops_sensory_to_descending": int(sensory_hops(pm, pg["inp"])[np.asarray(pg["outp"])].min()),
+            "input_overlap": float(np.mean([len(set(np.where(x)[0]) & set(np.where(y)[0])) /
+                                            max(1, len(set(np.where(x)[0]) | set(np.where(y)[0])))
+                                            for i, x in enumerate(pm & ~eye) for y in (pm & ~eye)[i + 1:]]))}
+    return pm, gain, info
+
+
+class PopLinear(nn.Module):
+    """Linear map whose input and output channels are split evenly over P populations; the block (target i,
+    source j) exists only where mask[i, j]. Blocks start at N(0, 1/fan_in) times their gain."""
+
+    def __init__(self, din, dout, mask, gain, out_scale=1.0, repeat_out=1):
+        super().__init__()
+        P = mask.shape[0]
+        if din % P or (dout // repeat_out) % P:
+            raise SystemExit(f"PopLinear: {din} -> {dout} channels do not split over {P} populations")
+        ro, ri = np.repeat(np.arange(P), dout // repeat_out // P), np.repeat(np.arange(P), din // P)
+        m = np.tile(mask[np.ix_(ro, ri)], (repeat_out, 1))
+        gn = np.tile(gain[np.ix_(ro, ri)], (repeat_out, 1)) * m
+        fan = np.maximum(m.sum(1, keepdims=True), 1)
+        self.weight = nn.Parameter(torch.randn(dout, din) * torch.tensor(gn / np.sqrt(fan) * out_scale, dtype=torch.float32))
+        self.register_buffer("m", torch.tensor(m, dtype=torch.float32), persistent=False)
+        self.dense = bool(m.all())
+
+    def forward(self, x):
+        return F.linear(x, self.weight if self.dense else self.weight * self.m.to(self.weight.dtype))
+
+
+class PopMLP(nn.Module):
+    """Pre-norm SwiGLU MLP with both projections block-sparse over the population graph (two hops)."""
+
+    def __init__(self, D, H, mask, gain, out_scale):
+        super().__init__()
+        self.norm = nn.RMSNorm(D)
+        self.up = PopLinear(D, 2 * H, mask, gain, repeat_out=2)
+        self.down = PopLinear(H, D, mask, gain, out_scale=out_scale)
+
+    def forward(self, x):
+        a, b = self.up(self.norm(x)).chunk(2, -1)
+        return x + self.down(F.silu(a) * b)
+
+
+class CausalMixerCPU(nn.Module):
+    """CPU stand-in for Gated DeltaNet, for laptop tests only (--hy-cpu-mixer 1): a gated causal cumulative mean that
+    respects document boundaries. Never used for a reported run."""
+
+    def __init__(self, D):
+        super().__init__()
+        self.v, self.g, self.o = nn.Linear(D, D, bias=False), nn.Linear(D, D, bias=False), nn.Linear(D, D, bias=False)
+
+    def forward(self, x, cu_seqlens):
+        v, out = self.v(x), torch.zeros_like(x)
+        cu = cu_seqlens.tolist()
+        for s, e in zip(cu[:-1], cu[1:]):
+            seg = v[:, s:e]
+            out[:, s:e] = seg.cumsum(1) / torch.arange(1, e - s + 1, device=x.device, dtype=x.dtype)[None, :, None]
+        return self.o(out * torch.sigmoid(self.g(x)))
+
+
+class GDNBlock(nn.Module):
+    """Pre-norm Gated DeltaNet (packed documents via cu_seqlens: the state resets at every document) + PopMLP."""
+
+    def __init__(self, D, a, mask, gain, idx, out_scale):
+        super().__init__()
+        self.norm = nn.RMSNorm(D)
+        if getattr(a, "hy_cpu_mixer", 0):
+            self.mix, self.fla = CausalMixerCPU(D), False
+        else:
+            from fla.layers import GatedDeltaNet
+            self.mix, self.fla = GatedDeltaNet(hidden_size=D, expand_v=a.hy_expand_v, head_dim=a.hy_head_dim,
+                                               num_heads=D // a.hy_head_dim, mode="chunk", use_gate=True,
+                                               use_short_conv=True, layer_idx=idx), True
+        self.mlp = PopMLP(D, a.hy_mlp, mask, gain, out_scale)
+
+    def forward(self, x, cu):                                            # x [1, N, D] (the batch packed into one row)
+        h = self.norm(x)
+        y = self.mix(h, cu_seqlens=cu)[0] if self.fla else self.mix(h, cu)
+        return self.mlp(x + y)
+
+
+class HybridLM(TiedLMMixin, nn.Module):
+    """Gate 0b host: Gated DeltaNet + full attention every k layers; the fly graph masks the recurrent layers' MLPs."""
+
+    def __init__(self, g, a, vocab):
+        super().__init__()
+        self._init_head(vocab, a.d_emb)
+        D, L, k = a.d_emb, a.layers, a.hy_attn_every
+        mask, gain, self.pg_info = hybrid_graph(g, a)
+        self.cfg = {"arch": "hybrid", "layers": L, "d_emb": D, "hy_attn_every": k, "hy_mlp": a.hy_mlp,
+                    "hy_head_dim": a.hy_head_dim, "hy_expand_v": a.hy_expand_v, "hy_graph": a.hy_graph,
+                    "mlp_mult": a.mlp_mult, "vocab": vocab}
+        self.is_attn = [(i % k) == k - 1 for i in range(L)]
+        out_scale = 1.0 / math.sqrt(2 * L)
+        self.blocks = nn.ModuleList(AttnBlock(D, a.mlp_mult) if at else GDNBlock(D, a, mask, gain, i, out_scale)
+                                    for i, at in enumerate(self.is_attn))
+
+    def run(self, ids, reset, state=None):
+        n_new = ids.shape[1]
+        if state is not None:                                            # generation: recompute over the history
+            ids, reset = torch.cat([state[0], ids], 1), torch.cat([state[1], reset], 1)
+        B, T = ids.shape
+        pos, mask = segment_info(reset)
+        r = reset.clone()
+        r[:, 0] = 1
+        cu = torch.cat([torch.nonzero(r.reshape(-1)).squeeze(1), torch.tensor([B * T], device=ids.device)]).long()
+        x = self.emb(ids)
+        for blk, at in zip(self.blocks, self.is_attn):
+            x = blk(x, pos, mask) if at else blk(x.reshape(1, B * T, -1), cu).view(B, T, -1)
+        return x.transpose(0, 1)[-n_new:], [ids, reset], x.new_zeros(())
+
+
 ARCHS = {"colony": "FlyColony", "moe": "FlyMoE", "flyformer": "FlyFormer", "flymind5": "FlyMind5", "flyslice": "FlySlice",
-         "transformer": "SeqLM", "gru": "GRULM"}
+         "transformer": "SeqLM", "gru": "GRULM", "hybrid": "HybridLM"}
 
 
 # ============================================================================ data
@@ -2362,9 +2609,13 @@ def prefetch(gen, size=4):
 
 
 # ============================================================================ training
+def needs_graph(a):
+    return a.arch in ("colony", "moe", "flyformer", "flymind5", "flyslice") or (a.arch == "hybrid" and a.hy_graph != "plain")
+
+
 def build(a, dev):
     tok = load_tokenizer()
-    g = load_graph(a) if a.arch in ("colony", "moe", "flyformer", "flymind5", "flyslice") else None
+    g = load_graph(a) if needs_graph(a) else None
     model = globals()[ARCHS[a.arch]](g, a, len(tok))
     if a.emb_init == "qwen" and not a.init_from:
         init_embedding_from_qwen(model.emb, a)
@@ -2574,7 +2825,7 @@ def cmd_train(a, stage):
         el = time.time() - t0
         json.dump({"stage": stage, "arch": a.arch, "neuron": getattr(a, "neuron", None) if a.arch == "colony" else None,
                    "brains": a.brains if a.arch in ("colony", "moe", "flyformer") else (a.f5_brains if a.arch == "flymind5" else 0),
-                   "layers": a.layers if a.arch in ("moe", "flyformer", "flymind5", "flyslice") else 0,
+                   "layers": a.layers if a.arch in ("moe", "flyformer", "flymind5", "flyslice", "hybrid") else 0,
                    "preset": a.preset, "params": n_all, "steps": steps - step0,
                    "tokens": (steps - step0) * tps, "seconds": el, "tokens_per_s": (steps - step0) * tps / max(el, 1e-9),
                    "distill_teacher": a.distill_teacher if teacher is not None else None,
@@ -2823,6 +3074,30 @@ def evaluate_ppl(model, tok, a, dev, quick=False):
 
 
 @torch.no_grad()
+def recall_eval(model, vocab, dev, pairs=64, batch=16, batches=8, seed=0):
+    """In-context associative recall, no training: `pairs` random (key, value) token pairs, then every key once more
+    in a new order, each followed by its value. Scored where the model must give the value of a repeated key.
+    -> share of values ranked first, mean negative log-likelihood of the value (nats)."""
+    model.eval()
+    gen = torch.Generator().manual_seed(seed)
+    hit, nll, n = 0, 0.0, 0
+    for _ in range(batches):
+        toks = torch.stack([torch.randperm(vocab, generator=gen)[: 2 * pairs] for _ in range(batch)])
+        keys, vals = toks[:, :pairs], toks[:, pairs:]
+        order = torch.stack([torch.randperm(pairs, generator=gen) for _ in range(batch)])
+        first = torch.stack([keys, vals], -1).reshape(batch, -1)
+        again = torch.stack([keys.gather(1, order), vals.gather(1, order)], -1).reshape(batch, -1)
+        ids = torch.cat([first, again], 1).to(dev)
+        reset = torch.zeros_like(ids); reset[:, 0] = 1
+        feats, _, _ = model.run(ids, reset)
+        at = feats.transpose(0, 1)[:, 2 * pairs::2]                    # positions of the repeated keys
+        lp = F.log_softmax(model.logits(at).float(), -1)
+        y = vals.gather(1, order).to(dev)
+        hit += int((lp.argmax(-1) == y).sum()); nll -= float(lp.gather(-1, y[..., None]).sum()); n += y.numel()
+    return {"pairs": pairs, "accuracy": hit / n, "value_nll": nll / n, "chance_nll": math.log(vocab)}
+
+
+@torch.no_grad()
 def generate(model, tok, prompt, dev, max_new=100, temperature=0.8, top_p=0.95, chat=False):
     model.eval()
     if chat:
@@ -2872,7 +3147,14 @@ def cmd_eval(a):
               "प्रकाश संश्लेषण को सरल शब्दों में समझाइए।"]:
         samples[p] = generate(model, tok, p, dev, max_new=60, chat=st == "sft")
         log(f"--- {p!r}\n{samples[p]}")
-    json.dump({"stage": st, "checkpoint": path, "perplexity": res, "samples": samples},
+    recall = None
+    if a.recall_pairs > 0:
+        with torch.no_grad():
+            recall = recall_eval(model, len(tok), dev, pairs=a.recall_pairs)
+        log(f"in-context recall ({a.recall_pairs} pairs): accuracy {recall['accuracy']:.4f}, "
+            f"value nll {recall['value_nll']:.3f} (chance {recall['chance_nll']:.3f})")
+    json.dump({"stage": st, "checkpoint": path, "perplexity": res, "recall": recall,
+               "graph": getattr(model, "pg_info", None), "samples": samples},
               open(os.path.join(a.out, "eval.json"), "w"), indent=2, ensure_ascii=False)
     log(f"wrote {os.path.join(a.out, 'eval.json')}")
 
@@ -2889,7 +3171,7 @@ def cmd_generate(a):
 def cmd_params(a):
     """Exact parameter count of any preset, built on the meta device (no memory is allocated)."""
     tok = load_tokenizer()
-    g = load_graph(a) if a.arch in ("colony", "moe", "flyformer", "flymind5", "flyslice") else None
+    g = load_graph(a) if needs_graph(a) else None
     with torch.device("meta"):
         m = globals()[ARCHS[a.arch]](g, a, len(tok))
     groups = collections.OrderedDict()
@@ -2916,7 +3198,7 @@ def cmd_params(a):
     if a.arch == "colony":
         core = sum(v for k, v in groups.items() if k.startswith(BRAIN_PARAM_PREFIXES))
         print(f"  {'= BRAIN CORE (synapses, neurons, links, read/write)':40s} {core:>16,}")
-    if a.arch in ("flyformer", "flymind5", "flyslice"):
+    if a.arch in ("flyformer", "flymind5", "flyslice", "hybrid"):
         print(f"  population graph: {m.pg_info}")
     print(f"  {'= TOTAL':40s} {tot:>16,}")
     print(f"  {'= without word embeddings / output bias':40s} {tot - m.emb.weight.numel() - m.out_bias.numel():>16,}")
@@ -2986,6 +3268,10 @@ PRESETS.update({   # non-fly control baselines (FlyMind plan requires Transforme
                        pretrain_tokens=5.0e7, milestones="1e6,1e7,5e7", midtrain_tokens=0, sft_tokens=0),
     "s-flymind5": dict(arch="flymind5", pops=64, pop_dim=48, layers=9, min_syn=5, batch=4, seq_len=512, lb_coef=1.0,
                        pop_mlp=2.5, f5_sum_dim=64, pretrain_tokens=5.0e7, milestones="1e6,1e7,5e7", midtrain_tokens=0, sft_tokens=0),
+    # Gate 0b host matched to s-flymind5 (47,832,881 vs 47,854,520 parameters): 8 layers, attention at 4 and 8
+    "s-hybrid": dict(arch="hybrid", layers=8, d_emb=512, hy_attn_every=4, hy_mlp=1024, hy_head_dim=128, hy_expand_v=1.0,
+                     mlp_mult=2.0, pops=64, min_syn=5, batch=4, seq_len=512, pretrain_tokens=5.0e7, milestones="1e7,5e7",
+                     midtrain_tokens=0, sft_tokens=0),
     "custom": {},
 })
 for old, new in (("1b", "xl-state-50"), ("colony50", "xl-state-50"), ("l-colony50", "xl-state-50"),
@@ -3031,7 +3317,18 @@ def main():
     g.add_argument("--mem-dim", type=int, default=64)
     g.add_argument("--top-k", type=int, default=2, help="brains each token is routed into")
     g.add_argument("--min-syn", type=int, default=5)
-    g.add_argument("--wiring", choices=["real", "shuffled"], default="real")
+    g.add_argument("--wiring", choices=["real", "shuffled", "rewired"], default="real",
+                   help="shuffled: neuron-level control; rewired: degree-preserving rewiring of the population graph")
+    g.add_argument("--shuffle-seed", type=int, default=0, help="seed of the shuffled wiring")
+    g.add_argument("--rewire-seed", type=int, default=0, help="seed of the rewired population graph")
+    g.add_argument("--hy-graph", choices=["plain", "fly", "flymask", "rewired", "random"], default="plain",
+                   help="hybrid (Gate 0b): graph that masks the recurrent layers' MLPs (see HybridLM)")
+    g.add_argument("--hy-graph-seed", type=int, default=0, help="hybrid --hy-graph random: seed of the random links")
+    g.add_argument("--hy-attn-every", type=int, default=4, help="hybrid: one full-attention layer every k layers")
+    g.add_argument("--hy-mlp", type=int, default=1536, help="hybrid: MLP width of the recurrent layers (multiple of --pops)")
+    g.add_argument("--hy-head-dim", type=int, default=128, help="hybrid: Gated DeltaNet head size")
+    g.add_argument("--hy-expand-v", type=float, default=2.0, help="hybrid: Gated DeltaNet value expansion")
+    g.add_argument("--hy-cpu-mixer", type=int, default=0, help="hybrid: CPU stand-in mixer, for laptop tests only")
     g.add_argument("--d-emb", type=int, default=512)
     g.add_argument("--mod-dim", type=int, default=64)
     g.add_argument("--micro-steps", type=int, default=2)
@@ -3078,8 +3375,14 @@ def main():
     g.add_argument("--fs-gates", choices=["learned", "fixed"], default="learned", help="fixed: synapse strengths stay at the measured values")
     g = ap.add_argument_group("flymind-5 (five state-space brains + hierarchical population attention)")
     g.add_argument("--f5-brains", type=int, default=5, help="brains = communities of the population graph")
-    g.add_argument("--f5-partition", choices=["real", "random"], default="real",
-                   help="random: same brain sizes, random membership (gate G2 control)")
+    g.add_argument("--f5-partition", choices=["real", "random", "equal"], default="real",
+                   help="random: same brain sizes, random membership (gate G2 control); equal: random equal groups")
+    g.add_argument("--f5-mask", choices=["real", "dense", "prior"], default="real",
+                   help="links inside a brain. dense: all, no wiring; prior: all, real links start at their strength")
+    g.add_argument("--f5-syn-prior", choices=["real", "zero"], default="real",
+                   help="zero: links inside a brain start equal instead of at their synapse counts")
+    g.add_argument("--f5-match-links", type=int, default=0,
+                   help="1 = add random links inside the brains up to the number the real communities keep")
     g.add_argument("--f5-part-seed", type=int, default=0, help="seed of the random partition")
     g.add_argument("--f5-hpa", type=int, default=1, help="0 = no cross-brain routing (ablation)")
     g.add_argument("--f5-prior", choices=["real", "zero"], default="real",
@@ -3141,6 +3444,7 @@ def main():
     g.add_argument("--keep-snapshots", type=int, default=0, help="keep only the newest N milestones (0 = keep all)")
     g.add_argument("--eval-every", type=int, default=2000)
     g.add_argument("--eval-docs", type=int, default=64)
+    g.add_argument("--recall-pairs", type=int, default=64, help="eval: in-context recall over this many pairs (0 = off)")
     g.add_argument("--seed", type=int, default=1234)
     g.add_argument("--prompt", default="The fruit fly brain")
     g.add_argument("--max-new", type=int, default=100)
