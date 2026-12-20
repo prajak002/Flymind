@@ -55,7 +55,7 @@ def main():
     val = {k: c[step] for k, c in runs.items() if step in c}
     print(f"Gate 0a at step {step} = {step * TOK_PER_STEP / 1e6:.0f}M tokens  "
           f"({'FINAL' if final else 'INTERIM: not a verdict'}; {len(val)} of 25 runs)\n")
-    print("| arm | " + " | ".join(f"seed {s}" for s in SEEDS) + " | mean | vs A |")
+    print("| arm | " + " | ".join(f"seed {s}" for s in SEEDS) + " | mean | vs A on the same seeds |")
     print("|---|" + "---|" * (len(SEEDS) + 2))
     means = {}
     for arm in ARMS:
@@ -69,7 +69,9 @@ def main():
         if arm not in means:
             continue
         xs = [val.get((arm, s)) for s in SEEDS]
-        gap = f"{100 * (means[arm] / a_mean - 1):+.2f}%" if a_mean and arm != "real" else ""
+        pairs = [(val[(arm, s)], val[("real", s)]) for s in SEEDS if (arm, s) in val and ("real", s) in val]
+        gap = (f"{100 * (st.mean(x for x, _ in pairs) / st.mean(y for _, y in pairs) - 1):+.2f}% ({len(pairs)} seeds)"
+               if pairs and arm != "real" else "")
         print(f"| {name} | " + " | ".join(f"{x:.4f}" if x is not None else "-" for x in xs) +
               f" | {means[arm]:.4f} | {gap} |")
     missing = [f"{arm}-s{s}" for arm in ARMS for s in (SEEDS if arm not in ("rew2", "rew3", "rew4", "rew5") else ("1234",))
