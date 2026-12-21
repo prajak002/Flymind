@@ -69,12 +69,17 @@ class ShortConv(nn.Module):
         return F.silu(F.conv1d(F.pad(x.transpose(1, 2), (self.k - 1, 0)), self.w, groups=x.shape[-1]).transpose(1, 2))
 
 
-def kwta(x, k):
-    """k-winners-take-all: keep the k largest entries of the last dim (positive part), zero the rest."""
+def kwta(x, k, st=False):
+    """k-winners-take-all: keep the k largest entries of the last dim (positive part), zero the rest.
+    st: straight-through, so every unit gets the gradient of relu(x) (the forward pass stays exactly k-sparse)."""
     if k >= x.shape[-1]:
         return F.relu(x)
     top = x.topk(k, -1)
-    return torch.zeros_like(x).scatter(-1, top.indices, F.relu(top.values))
+    hard = torch.zeros_like(x).scatter(-1, top.indices, F.relu(top.values))
+    if not st:
+        return hard
+    soft = F.relu(x)
+    return hard + (soft - soft.detach())
 
 
 class Memory(nn.Module):
@@ -89,15 +94,24 @@ class Memory(nn.Module):
         if self.dk % self.C:
             raise SystemExit(f"{self.dk} key slots do not split into {self.C} compartments")
         self.conv = ShortConv(D)
-        self.q, self.k, self.v = nn.Linear(D, self.dk, bias=False), nn.Linear(D, self.dk, bias=False), nn.Linear(D, dv, bias=False)
+        self.fixed = self.kind == "mb" and a.expansion == "fixed"
+        self.st = a.kwta_grad == "st"
+        if self.fixed:                     # FlyHash: small learned maps, then ONE fixed random expansion to M (not trained)
+            self.q, self.k = nn.Linear(D, D, bias=False), nn.Linear(D, D, bias=False)
+            self.register_buffer("R", torch.randn(D, self.dk) * (torch.rand(D, self.dk) < 0.1) / math.sqrt(0.1 * D))
+        else:
+            self.q, self.k = nn.Linear(D, self.dk, bias=False), nn.Linear(D, self.dk, bias=False)
+        self.v = nn.Linear(D, dv, bias=False)
         self.gate = nn.Linear(D, 2 * self.C)                              # beta and alpha per compartment (dopamine)
         nn.init.constant_(self.gate.bias[self.C:], 3.0)                   # decay starts near 1 (keep)
         self.o = nn.Linear(dv, D, bias=False)
 
     def codes(self, h):
         q, k = self.q(h), self.k(h)
+        if self.fixed:
+            q, k = q @ self.R, k @ self.R
         if self.kind == "mb":
-            q, k = kwta(q, self.topk), kwta(k, self.topk)
+            q, k = kwta(q, self.topk, self.st), kwta(k, self.topk, self.st)
         else:
             q, k = F.silu(q), F.silu(k)
         return F.normalize(q, dim=-1), F.normalize(k, dim=-1)
@@ -158,7 +172,7 @@ def accuracy(model, a, gen, n=512):
     model.eval()
     hit = tot = 0
     for _ in range(n // a.batch):
-        x, y = mqar(a.batch, a.seq, a.kv, a.vocab, gen)
+        x, y = (t.to(next(model.parameters()).device) for t in mqar(a.batch, a.seq, a.kv, a.vocab, gen))
         p = model(x).argmax(-1)
         m = y != -100
         hit += (p[m] == y[m]).sum().item()
@@ -174,6 +188,11 @@ def main():
     ap.add_argument("--M", type=int, default=512, help="mb: expanded key dimension (Kenyon cells)")
     ap.add_argument("--topk", type=int, default=16, help="mb: active key slots per token")
     ap.add_argument("--comps", type=int, default=16, help="mb: gated compartments")
+    ap.add_argument("--expansion", choices=["learned", "fixed"], default="learned",
+                    help="mb: learned D->M key maps, or FlyHash (learned D->D, then a fixed sparse random D->M)")
+    ap.add_argument("--kwta-grad", choices=["hard", "st"], default="hard",
+                    help="mb: gradient only through the k winners, or straight-through to every key unit")
+    ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     ap.add_argument("--d", type=int, default=64)
     ap.add_argument("--layers", type=int, default=2)
     ap.add_argument("--vocab", type=int, default=512)
@@ -190,18 +209,19 @@ def main():
         torch.set_num_threads(a.threads)
     torch.manual_seed(a.seed)
     gen, egen = torch.Generator().manual_seed(a.seed), torch.Generator().manual_seed(10_000 + a.seed)
-    model = Net(a)
+    dev = torch.device(a.device)
+    model = Net(a).to(dev)
     nparam = sum(p.numel() for p in model.parameters())
     opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=0.1, betas=(0.9, 0.98))
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, a.lr, total_steps=a.steps, pct_start=0.1)
-    name = a.mixer + (f"-M{a.M}-k{a.topk}-c{a.comps}" if a.mixer == "mb" else f"-dk{a.dk}")
+    name = a.mixer + (f"-M{a.M}-k{a.topk}-c{a.comps}-{a.expansion}-{a.kwta_grad}" if a.mixer == "mb" else f"-dk{a.dk}")
     state_rows = a.M if a.mixer == "mb" else a.dk
     touched = a.topk if a.mixer == "mb" else a.dk
     print(f"{name}: {nparam:,} parameters, state {state_rows} x {a.d} per layer, {touched} rows touched per token, "
           f"MQAR {a.kv} pairs / {a.seq} tokens / vocab {a.vocab}, seed {a.seed}", flush=True)
     t0, curve = time.time(), []
     for step in range(1, a.steps + 1):
-        x, y = mqar(a.batch, a.seq, a.kv, a.vocab, gen)
+        x, y = (t.to(dev) for t in mqar(a.batch, a.seq, a.kv, a.vocab, gen))
         loss = F.cross_entropy(model(x).reshape(-1, a.vocab), y.reshape(-1), ignore_index=-100)
         opt.zero_grad(set_to_none=True)
         loss.backward()
