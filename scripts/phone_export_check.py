@@ -4,7 +4,8 @@
 Builds FlyFormer with the given flymind.py flags (CPU, real connectome), then tries:
   1. eager forward + backward, as the reference;
   2. torch.export of the training step (tokens, targets -> loss), the input both ExecuTorch and ONNX Runtime start from;
-  3. ExecuTorch's joint forward-backward graph (_export_forward_backward), if executorch is installed.
+  3. ExecuTorch's joint forward-backward graph (_export_forward_backward), if executorch is installed;
+     PHONE_XNNPACK=1 delegates what it can to XNNPACK (weights kept outside, so optimizer updates reach them).
 Prints parameters, the fp32 training memory of weights + grads + AdamW state, and the first op that fails.
 
     python scripts/phone_export_check.py --preset s-flyformer-1 --pop-dim 16 --layers 4 --d-emb 128 --tokenizer smol49k
@@ -20,6 +21,7 @@ import torch.nn as nn
 import flymind as fm
 
 SEQ = int(os.environ.get("PHONE_SEQ", 128))
+VOCAB = int(os.environ.get("PHONE_VOCAB", 0))   # speed tests only: override the tokenizer's vocabulary size
 
 
 class TrainStep(nn.Module):
@@ -41,14 +43,14 @@ def check(a):
     tok = fm.load_tokenizer()
     g = fm.load_graph(a)
     torch.manual_seed(0)
-    m = fm.FlyFormer(g, a, len(tok))
+    m = fm.FlyFormer(g, a, VOCAB or len(tok))
     m.ckpt = False
     n = sum(p.numel() for p in m.parameters())
     emb = m.emb.weight.numel()
-    print(f"FlyFormer: {n:,} parameters ({emb:,} in the tied embedding, vocab {len(tok):,}); "
+    print(f"FlyFormer: {n:,} parameters ({emb:,} in the tied embedding, vocab {VOCAB or len(tok):,}); "
           f"fp32 weights + grads + AdamW = {16 * n / 2**20:.0f} MiB before activations; seq {SEQ}")
     step = TrainStep(m)
-    V = len(tok)
+    V = VOCAB or len(tok)
     ids = torch.randint(0, V, (1, SEQ))
     tgt = torch.randint(0, V, (1, SEQ))
     t = time.time()
@@ -74,7 +76,14 @@ def check(a):
         return
     try:
         joint = _export_forward_backward(torch.export.export(step, (ids, tgt), strict=True))
-        prog = to_edge(joint).to_executorch()
+        if os.environ.get("PHONE_XNNPACK") == "1":
+            # XNNPACK packs static weights once at load: training needs them kept outside the delegate
+            from executorch.backends.xnnpack.partition.xnnpack_partitioner import XnnpackPartitioner
+            from executorch.exir import to_edge_transform_and_lower
+            part = XnnpackPartitioner(force_non_static_weights_for_f32_linear=True)
+            prog = to_edge_transform_and_lower(joint, partitioner=[part]).to_executorch()
+        else:
+            prog = to_edge(joint).to_executorch()
         out = os.environ.get("PHONE_PTE", "")
         if out:
             with open(out, "wb") as f:

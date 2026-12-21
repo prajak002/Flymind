@@ -16,7 +16,7 @@ sys.path.insert(0, os.environ.get("FLYMIND_SRC") or os.path.join(os.path.dirname
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import torch
 import flymind as fm
-from phone_export_check import SEQ, TrainStep
+from phone_export_check import SEQ, VOCAB, TrainStep
 
 STEPS, LR = int(os.environ.get("PHONE_STEPS", 30)), float(os.environ.get("PHONE_LR", 0.5))
 
@@ -26,10 +26,10 @@ def verify(a):
     tok = fm.load_tokenizer()
     g = fm.load_graph(a)
     torch.manual_seed(0)
-    m = fm.FlyFormer(g, a, len(tok))
+    m = fm.FlyFormer(g, a, VOCAB or len(tok))
     m.ckpt = False
     step = TrainStep(m)
-    V = len(tok)
+    V = VOCAB or len(tok)
     ids, tgt = torch.randint(0, V, (1, SEQ)), torch.randint(0, V, (1, SEQ))
     # the export script drew its own random batch after seeding: values differ, which does not matter here
     et = _load_for_executorch_for_training(os.environ["PHONE_PTE"])
