@@ -3,6 +3,7 @@
 
     python scripts/score_gate0a.py runs_gate0a                # at the last step every started arm has reached
     python scripts/score_gate0a.py runs_gate0a --step 12000   # at a given optimizer step (2,048 tokens per step)
+    python scripts/score_gate0a.py runs_gate0a --final        # finished runs, final eval: the headline
 
 Reads the FineWeb held-out bits/byte that pretrain logs every --eval-every steps, so every arm is compared at the
 same step (same tokens). The rule is applied only to the runs that exist; missing runs are listed, and an interim
@@ -39,6 +40,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("out", nargs="?", default="runs_gate0a")
     ap.add_argument("--step", type=int, default=0)
+    ap.add_argument("--final", action="store_true", help="score the finished runs' final eval (bpb.json)")
     a = ap.parse_args()
     runs = {}
     for f in sorted(os.listdir(a.out)):
@@ -53,8 +55,15 @@ def main():
     final = all(os.path.exists(os.path.join(a.out, f"{arm}-s{s}", "eval.json")) for arm, s in runs) and \
         len(runs) == 25 and not a.step
     val = {k: c[step] for k, c in runs.items() if step in c}
-    print(f"Gate 0a at step {step} = {step * TOK_PER_STEP / 1e6:.0f}M tokens  "
-          f"({'FINAL' if final else 'INTERIM: not a verdict'}; {len(val)} of 25 runs)\n")
+    where = f"step {step} = {step * TOK_PER_STEP / 1e6:.0f}M tokens (training-log eval)"
+    if a.final:                                     # the headline: the eval command on the finished checkpoint
+        val = {}
+        for arm, s in runs:
+            p = os.path.join(a.out, f"{arm}-s{s}", "bpb.json")
+            if os.path.exists(p):
+                val[(arm, s)] = json.load(open(p))["fineweb"]
+        where = "the end of training (eval command, bpb.json)"
+    print(f"Gate 0a at {where}  ({'FINAL' if final else 'INTERIM: not a verdict'}; {len(val)} of 25 runs)\n")
     print("| arm | " + " | ".join(f"seed {s}" for s in SEEDS) + " | mean | vs A on the same seeds |")
     print("|---|" + "---|" * (len(SEEDS) + 2))
     means = {}
