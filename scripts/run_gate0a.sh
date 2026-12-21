@@ -36,7 +36,7 @@ one () {  # one <name> <extra>
   echo "[$(date)] start $name (worker $W)" >> $LOG
   python src/flymind.py pretrain --preset s-flymind5 --out $OUT/$name $C >> $OUT/$name.log 2>&1
   local rc=$?
-  python src/flymind.py eval --preset s-flymind5 --out $OUT/$name $C >> $OUT/$name.log 2>&1
+  [ $rc -eq 0 ] && python src/flymind.py eval --preset s-flymind5 --out $OUT/$name $C >> $OUT/$name.log 2>&1
   echo "[$(date)] done $name pretrain exit $rc eval exit $?" >> $LOG
 }
 worker () { W=$1; for item in "${QUEUE[@]}"; do one "${item%%|*}" "${item#*|}"; done; }
