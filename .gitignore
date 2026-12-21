@@ -11,3 +11,10 @@ __pycache__/
 *.egg-info/
 build/
 .venv/
+
+# Android apps (android/): build output and the large assets from scripts/device_assets.sh
+android/**/build/
+android/.gradle/
+android/local.properties
+android/assets/
+android/dist/
