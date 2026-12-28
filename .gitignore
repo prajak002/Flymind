@@ -18,3 +18,12 @@ android/.gradle/
 android/local.properties
 android/assets/
 android/dist/
+
+# Apple apps (apple/): bundled brains and corpus from apple/make_assets.sh, generated Xcode project, large fixtures
+apple/App/Resources/
+apple/App/Generated/
+apple/App/*.xcodeproj/
+apple/.build/
+apple/.swiftpm/
+apple/Tests/FlyBrainCoreTests/Fixtures/watch*.*
+apple/Tests/FlyBrainCoreTests/Fixtures/phone*.*

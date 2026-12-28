@@ -106,6 +106,7 @@ def load_backbone(ckpt, dev, data_dir=None):
     a = argparse.Namespace(**ck["args"])
     if data_dir:
         a.data_dir = data_dir
+    fm.set_tokenizer(getattr(a, "tokenizer", None))                  # the backbone's own vocabulary (qwen or smol49k)
     tok = fm.load_tokenizer()
     cls = getattr(fm, fm.ARCHS[a.arch])
     try:                                                              # FlyFormer only needs the cached population graph
@@ -137,13 +138,90 @@ class AttnPool(nn.Module):
         return (z * self.w).sum(-1) + self.b                          # [B, Q]  label-wise logits
 
 
+# ---- head wiring (docs/HEADS_SPEC.md): which FlyFormer-S circuits each classification head reads.
+# The stream of FlyFormer-S is cut into slices owned by fly populations; every slice belongs to one subcircuit.
+SUBCIRCUITS = ("sensory", "descending", "cx", "mb", "dan", "inter")
+HEAD_CIRCUITS = {                    # "bio" wiring, fixed before any result
+    "icd": ("mb", "descending"),     # mushroom body = associative memory of many sparse codes; descending = output
+    "specialty": ("inter", "descending"),   # broad integration of the whole note
+    "sentiment": ("dan", "mb"),      # dopamine neurons signal valence; mushroom body output neurons read it out
+}
+HEAD_WIRINGS = ("full", "desc", "bio", "rand", "learned")
+
+
+def head_dims(sub_of_dim, wiring, task, seed=0):
+    """Stream dims a head reads under a wiring (None = all dims)."""
+    sub = np.asarray(sub_of_dim)
+    if wiring in ("full", "learned"):
+        return None
+    if wiring == "desc":
+        return np.where(sub == "descending")[0]
+    bio = np.where(np.isin(sub, HEAD_CIRCUITS[task]))[0]
+    if wiring == "bio":
+        return bio
+    rng = np.random.default_rng(1000 * seed + list(HEAD_CIRCUITS).index(task))      # rand: same width, random dims
+    return np.sort(rng.choice(len(sub), len(bio), replace=False))
+
+
+class WiredHead(nn.Module):
+    """A task head that reads only some stream dims (desc, bio, rand) or gates the 6 subcircuits (learned)."""
+
+    def __init__(self, D, Q, n_out, wiring="full", task="", sub_of_dim=None, seed=0):
+        super().__init__()
+        self.wiring = wiring
+        idx = head_dims(sub_of_dim, wiring, task, seed) if sub_of_dim is not None else None
+        if idx is not None:
+            self.register_buffer("idx", torch.tensor([int(i) for i in idx], dtype=torch.long))
+        else:
+            self.idx = None
+        if wiring == "learned":
+            grp = np.array([SUBCIRCUITS.index(s) for s in sub_of_dim])
+            self.register_buffer("grp", torch.tensor([int(i) for i in grp], dtype=torch.long))
+            self.gate = nn.Parameter(torch.zeros(len(SUBCIRCUITS)))           # uniform at start
+        self.pool = AttnPool(D if idx is None else len(idx), Q, n_out)
+
+    def gate_weights(self):
+        present = torch.zeros(len(SUBCIRCUITS), dtype=torch.bool, device=self.gate.device)
+        present[self.grp.unique()] = True
+        w = torch.softmax(self.gate.masked_fill(~present, float("-inf")), 0)
+        return w * present.sum()                                               # mean 1 over present subcircuits
+
+    def forward(self, h, valid):
+        if self.idx is not None:
+            h = h[..., self.idx]
+        elif self.wiring == "learned":
+            h = h * self.gate_weights()[self.grp].to(h.dtype)
+        return self.pool(h, valid)
+
+
 class TaskModel(nn.Module):
-    def __init__(self, backbone, n_icd, n_spec):
+    def __init__(self, backbone, n_icd, n_spec, wiring="full", seed=0):
         super().__init__()
         self.bb = backbone
         D = backbone.D
-        self.heads = nn.ModuleDict({"icd": AttnPool(D, n_icd, 0), "specialty": AttnPool(D, 1, n_spec),
-                                    "sentiment": AttnPool(D, 1, 2)})
+        sub = getattr(backbone, "sub_of_dim", None)
+        if wiring != "full" and sub is None:
+            raise SystemExit(f"--head-wiring {wiring} needs a FlyFormer-S (flyslice) backbone, got {type(backbone).__name__}")
+        # full = the plain AttnPool, so checkpoints saved before head wiring (app, playground, QIRA) still load
+        mk = (lambda t, Q, n: AttnPool(D, Q, n)) if wiring == "full" else (lambda t, Q, n: WiredHead(D, Q, n, wiring, t, sub, seed))
+        self.heads = nn.ModuleDict({"icd": mk("icd", n_icd, 0), "specialty": mk("specialty", 1, n_spec),
+                                    "sentiment": mk("sentiment", 1, 2)})
+
+    def wiring_info(self):
+        out = {}
+        for t, h in self.heads.items():
+            if not isinstance(h, WiredHead):
+                out[t] = {"wiring": "full", "dims": int(self.bb.D)}
+                continue
+            d = {"wiring": h.wiring, "dims": int(len(h.idx)) if h.idx is not None else int(self.bb.D)}
+            if h.idx is not None and getattr(self.bb, "sub_of_dim", None) is not None:
+                s = np.asarray(self.bb.sub_of_dim)[h.idx.cpu().tolist()]
+                d["dims_by_subcircuit"] = {c: int((s == c).sum()) for c in SUBCIRCUITS if (s == c).any()}
+            if h.wiring == "learned":
+                w = h.gate_weights().detach().cpu().tolist()
+                d["gate"] = {c: round(w[i], 4) for i, c in enumerate(SUBCIRCUITS)}
+            out[t] = d
+        return out
 
     def features(self, ids, valid):
         r = torch.zeros_like(ids); r[:, 0] = 1
@@ -334,7 +412,8 @@ def cmd_train(a):
     fm.log(f"ICD: {len(icd_tr)} train / {len(icd_dev)} dev cases, {len(icd_labels)} categories (>= {a.icd_min_count} train cases); "
            f"specialty: {len(spec['train'])} train, {len(spec_labels)} classes; SST-2 {len(data['sst'][0])} train; "
            f"summaries: {len(data['mts']['train'])} train")
-    tm = TaskModel(bb, len(icd_labels), len(spec_labels)).to(dev)
+    tm = TaskModel(bb, len(icd_labels), len(spec_labels), a.head_wiring, a.head_seed).to(dev)
+    fm.log(f"head wiring {a.head_wiring}: " + json.dumps(tm.wiring_info()))
     lab_idx = {c: i for i, c in enumerate(icd_labels)}
     sidx = {s: i for i, s in enumerate(spec_labels)}
     icd_enc = encode(tok, [d["text"] for d in icd_tr], a.icd_len * a.icd_chunks)
@@ -385,6 +464,7 @@ def cmd_train(a):
             fm.log(f"tasks step {step + 1}/{a.steps} " + " ".join(f"{k} {v:.3f}" for k, v in ema.items())
                    + f"  {(time.time() - t0) / (step + 1):.2f} s/step")
     res = evaluate(tm, tok, data, None, a, dev, eos)
+    res["head_wiring"] = tm.wiring_info()
     res["setup"] = {"ckpt": a.ckpt, "arch": pa.arch, "preset": getattr(pa, "preset", ""), "steps": a.steps,
                     "params": sum(p.numel() for p in tm.parameters()), "train_seconds": time.time() - t0}
     os.makedirs(a.out, exist_ok=True)
@@ -451,7 +531,9 @@ def cmd_bench(a):
     for devname in (["cuda"] if torch.cuda.is_available() else []) + ["cpu"]:
         for dt in ((torch.float32, torch.bfloat16) if devname == "cuda" else (torch.float32,)):
             tok, bb, pa = load_backbone_from_tasks(ck, devname, a.data_dir)
-            tm = TaskModel(bb, len(ck["labels"]["icd"]), len(ck["labels"]["specialty"])).to(devname)
+            ta = ck.get("task_args", {})
+            tm = TaskModel(bb, len(ck["labels"]["icd"]), len(ck["labels"]["specialty"]),
+                           ta.get("head_wiring", "full"), ta.get("head_seed", 0)).to(devname)
             tm.heads.load_state_dict(ck["heads"]); tm.eval()
             eos = tok.convert_tokens_to_ids("<|endoftext|>")
             ids, valid = pad(encode(tok, [note], 512), eos, devname)
@@ -485,6 +567,7 @@ def load_backbone_from_tasks(ck, dev, data_dir=None):
     a = argparse.Namespace(**ck["args"])
     if data_dir:
         a.data_dir = data_dir
+    fm.set_tokenizer(getattr(a, "tokenizer", None))                  # the backbone's own vocabulary (qwen or smol49k)
     tok = fm.load_tokenizer()
     cls = getattr(fm, fm.ARCHS[a.arch])
     try:
@@ -517,6 +600,9 @@ def main():
     ap.add_argument("--sum-tgt", type=int, default=48)
     ap.add_argument("--sum-eval", type=int, default=200)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--head-wiring", choices=HEAD_WIRINGS, default="full",
+                    help="FlyFormer-S circuits the classification heads read: full | desc | bio | rand | learned")
+    ap.add_argument("--head-seed", type=int, default=0, help="seed of the rand head wiring")
     a = ap.parse_args()
     {"train": cmd_train, "baseline": cmd_baseline, "bench": cmd_bench}[a.cmd](a)
 

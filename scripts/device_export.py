@@ -37,6 +37,21 @@ SIZES = {   # FlyFormer: 1 male brain, 64 populations (the connectome's populati
 VOCAB = 256
 
 
+def apply_set(a):
+    """--set "k=v;k=v": model options on top of the size (several brains, central complex, mushroom body)."""
+    for item in filter(None, (t.strip() for t in os.environ.get("DEVICE_SET", "").split(";"))):
+        k, v = item.split("=", 1)
+        assert hasattr(a, k), f"--set: unknown model option {k}"
+        try:
+            v = int(v)
+        except ValueError:
+            try:
+                v = float(v)
+            except ValueError:
+                pass
+        setattr(a, k, v)
+
+
 class DeviceStep(nn.Module):
     def __init__(self, m):
         super().__init__()
@@ -59,6 +74,7 @@ def export(a, size, out, steps=20, lr=0.3, momentum=0.9):
     cfg = SIZES[size]
     for k in ("pop_dim", "layers", "d_emb"):
         setattr(a, k, cfg[k])
+    apply_set(a)
     T = cfg["seq"]
     g = fm.load_graph(a)
     torch.manual_seed(0)
@@ -80,7 +96,7 @@ def export(a, size, out, steps=20, lr=0.3, momentum=0.9):
     with torch.no_grad():
         ref_loss, ref_logits = step(ids, tgt)
     torch.save({"state": m.state_dict(), "ids": ids, "tgt": tgt}, out + ".ref.pt")
-    man = {"arch": "flyformer", "size": size, "params": n, "seq": T, "vocab": VOCAB, "pte": os.path.basename(out) + ".pte",
+    man = {"arch": "flyformer", "size": size, "set": os.environ.get("DEVICE_SET", ""), "params": n, "seq": T, "vocab": VOCAB, "pte": os.path.basename(out) + ".pte",
            "config": {k: (v if isinstance(v, (int, float, str, bool)) or v is None else str(v)) for k, v in m.cfg.items()},
            "optimizer": {"name": "sgd", "lr": lr, "momentum": momentum},
            "outputs": ["loss (nats per byte)", "logits [seq, vocab], detached"],
@@ -100,6 +116,8 @@ def check(a, out, steps=20):
     cfg = SIZES[man["size"]]
     for k in ("pop_dim", "layers", "d_emb"):
         setattr(a, k, cfg[k])
+    os.environ["DEVICE_SET"] = man.get("set", "")
+    apply_set(a)
     g = fm.load_graph(a)
     m = fm.FlyFormer(g, a, VOCAB)
     ref = torch.load(out + ".ref.pt")
@@ -119,7 +137,12 @@ def check(a, out, steps=20):
         if x is None or p.grad is None:
             continue
         matched += 1
-        worst = max(worst, float((x - p.grad).abs().max() / (p.grad.abs().max() + 1e-12)))
+        # relative to the tensor's largest gradient, with a floor of 1e-6: a gradient that is zero up to rounding
+        # (the router's at initialisation, about 5e-9) has no meaningful relative error
+        err = float((x - p.grad).abs().max() / max(float(p.grad.abs().max()), 1e-6))
+        if err > 1e-2:
+            print(f"  gradient differs: {name} relative error {err:.1e}, largest eager gradient {float(p.grad.abs().max()):.1e}")
+        worst = max(worst, err)
     logit_err = float((o[1] - logits_e).abs().max())
     m.zero_grad(set_to_none=True)
     opt_et = get_sgd_optimizer(et.named_parameters(), lr, momentum, 0, 0, False)
@@ -162,8 +185,11 @@ if __name__ == "__main__":
     if "--check" in argv:
         os.environ["DEVICE_CHECK"] = "1"
         argv.remove("--check")
-    rest = [x for i, x in enumerate(argv) if x not in ("--size", "--out") and (i == 0 or argv[i - 1] not in ("--size", "--out"))]
+    KEYS = ("--size", "--out", "--set")
+    rest = [x for i, x in enumerate(argv) if x not in KEYS and (i == 0 or argv[i - 1] not in KEYS)]
     os.environ["DEVICE_SIZE"], os.environ["DEVICE_OUT"] = size, out
+    if "--set" in argv:
+        os.environ["DEVICE_SET"] = argv[argv.index("--set") + 1]
     fm.cmd_params = main_hook
     sys.argv = [sys.argv[0], "params", "--preset", "s-flyformer-1", "--tokenizer", "smol49k"] + rest
     fm.main()
