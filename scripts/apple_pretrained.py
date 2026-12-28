@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Turn a pretrained byte FlyFormer (scripts/tiny_sweep.py --arm real --save 1 -> <run>/model.pt) into the Apple apps'
+"""Turn a pretrained byte FlyFormer or FlyFormer-S (scripts/tiny_sweep.py --save 1 -> <run>/model.pt, or scripts/duet.py ->
+<run>/watch.pt / phone.pt; pass the run's options with --set and its window with --seq) into the Apple apps'
 starting brain: <out>.init.bin, same layout as scripts/apple_export.py (float32 little-endian, named_parameters order).
 
 Checks: every name and shape matches the app manifest (<manifest>, from apple_export.py), the weights load into the
@@ -20,9 +21,9 @@ import numpy as np
 import torch
 import torch.nn as nn
 import flymind as fm
-from apple_export import SIZES, VOCAB, write
+from apple_export import SIZES, VOCAB, parse_set, write
 
-KEYS = ("--size", "--model", "--manifest", "--valid", "--out", "--windows", "--prompt")
+KEYS = ("--size", "--model", "--manifest", "--valid", "--out", "--windows", "--prompt", "--set", "--seq")
 
 
 @torch.no_grad()
@@ -56,12 +57,15 @@ def convert(a):
     size, cfg = E["size"], SIZES[E["size"]]
     for k in ("pop_dim", "layers", "d_emb"):
         setattr(a, k, cfg[k])
+    for k, v in parse_set(E.get("set", "")).items():                   # the same --set the run and apple_export.py used
+        assert hasattr(a, k), f"--set: unknown model option {k}"
+        setattr(a, k, v)
     a.wiring, a.shuffle_seed, a.rewire_seed = "real", 0, 0
     torch.manual_seed(0)
-    m = fm.FlyFormer(fm.load_graph(a), a, VOCAB)
+    m = (fm.FlySlice if a.arch == "flyslice" else fm.FlyFormer)(fm.load_graph(a), a, VOCAB)
     m.ckpt = False
     m.eval()
-    T = cfg["seq"]
+    T = int(E.get("seq") or cfg["seq"])
     va = np.frombuffer(open(E["valid"], "rb").read(), np.uint8)
     before = bits_per_byte(m, va, T, int(E.get("windows", 128)))
     sd = torch.load(E["model"], map_location="cpu")

@@ -68,6 +68,8 @@ final class FlyBrainCoreTests: XCTestCase {
     func testPhoneSlice() throws { try check("phones") }
     func testStepperTinySlice() throws { try stepperCheck("tinys") }
     func testStepperWatchSlice() throws { try stepperCheck("watchs") }
+    func testBigSlice() throws { try check("bigs") }        // FlyFormer-S, D 256, 8 layers, window 512 (8.2M parameters)
+    func testStepperBigSlice() throws { try stepperCheck("bigs") }
 
     func testTinyMulti() throws { try check("tinym") }   // 2 brains + central complex + mushroom body
     func testWatchMulti() throws { try check("watchm") } // the multi-brain watch brain, when exported

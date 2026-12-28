@@ -196,7 +196,7 @@ def export(a, size, out):
     for k, v in parse_set(os.environ.get("APPLE_SET", "")).items():
         assert hasattr(a, k), f"--set: unknown model option {k}"
         setattr(a, k, v)
-    T = cfg["seq"]
+    T = int(os.environ.get("APPLE_SEQ") or cfg["seq"])                 # --seq: window of the brain (512 for the large brains)
     torch.set_num_threads(min(8, os.cpu_count() or 1))
     g = fm.load_graph(a)
     torch.manual_seed(0)
@@ -265,7 +265,8 @@ if __name__ == "__main__":
     size = argv[argv.index("--size") + 1] if "--size" in argv else "watch"
     out = argv[argv.index("--out") + 1] if "--out" in argv else f"runs_phone/apple/{size}"
     sets = argv[argv.index("--set") + 1] if "--set" in argv else ""
-    KEYS = ("--size", "--out", "--set")
+    os.environ["APPLE_SEQ"] = argv[argv.index("--seq") + 1] if "--seq" in argv else ""
+    KEYS = ("--size", "--out", "--set", "--seq")
     rest = [x for i, x in enumerate(argv) if x not in KEYS and (i == 0 or argv[i - 1] not in KEYS)]
     os.environ["APPLE_SIZE"], os.environ["APPLE_OUT"], os.environ["APPLE_SET"] = size, out, sets
     fm.cmd_params = main_hook

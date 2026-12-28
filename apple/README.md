@@ -29,6 +29,10 @@ The manifest names the model; `makeFlyModel` builds it and the apps only talk to
   it in log space and is itself off by 1e-3 (window 128) to 4e-3 (window 256).
 - `FlyBrainStepper` / `FlySliceStepper` generate byte by byte and match the full forward to 4e-7. One byte on a server
   core (plain Swift, one thread): 0.95 ms FlyFormer watch, 2.8 ms with the multi-brain parts, 0.21 ms FlyFormer-S watch.
+- The large small-device brain (FlyFormer-S, D 256, 8 layers, window 512, 8,207,321 parameters; fixture `bigs`, made with
+  `--seq 512 --set "arch=flyslice;d_emb=256;layers=8;mlp_mult=2.5"`) also passes: worst gradient error 2.5e-4, stepper
+  difference 5.4e-7, 1.42 ms per byte on a server core. `scripts/apple_pretrained.py --set ... --seq 512` turns a
+  trained `watch.pt` / `phone.pt` of `scripts/duet.py` into the app's weights.
 - Fixtures come from `scripts/apple_export.py --set "arch=flyslice;..."`; `tools/reference_slice.py` is the NumPy twin.
 - Which brain is stronger, with seeds and controls: `docs/MULTI_SPEC.md`. FlyFormer-S is the one to ship; the
   multi-brain parts work but did not improve bits/byte.
