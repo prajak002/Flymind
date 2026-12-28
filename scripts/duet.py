@@ -29,7 +29,7 @@ import tiny_sweep as ts
 from device_export import VOCAB
 
 OPTS = ("--brain", "--wiring", "--alpha", "--beta", "--tau", "--seed", "--lr", "--lr-tf", "--tokens", "--batch",
-        "--seq", "--ckpt", "--out", "--data", "--eval-windows", "--sets", "--set", "--set-watch", "--set-phone",
+        "--seq", "--ckpt", "--out", "--data", "--eval-windows", "--sets", "--set", "--set-watch", "--set-phone", "--init",
         "--save-every")
 LN2 = math.log(2)
 
@@ -149,6 +149,9 @@ def run(a):
     w, p, gate = build_pair(a, brain, wiring, seed)
     if brain == "fly" and E.get("ckpt", "1") == "1":                   # activation checkpointing per FlyFormer block:
         w.ckpt = p.ckpt = True                                         # same math, ~5x less GPU memory, slower
+    if E.get("init"):                                                  # fine-tuning: start from a finished run's weights
+        for m, f in ((w, "watch.pt"), (p, "phone.pt"), (gate, "gate.pt")):
+            m.load_state_dict(torch.load(os.path.join(E["init"], f), map_location="cpu"))
     for m in (w, p, gate):
         m.to(dev)
     tr = np.frombuffer(open(os.path.join(data, "train.bin"), "rb").read(), np.uint8)

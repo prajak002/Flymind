@@ -160,6 +160,9 @@ is the whole connectome, 166,700 neurons and 6,242,085 connections with a learne
 - What it can show: bits/byte of a full-resolution model after 1e7 bytes, real against shuffled on one seed (a gap
   under about 1.5% is noise). It has seen 60 times less text than the stage-3L brains, so it is not comparable to them
   and will not be able to chat. No device port exists for this model.
+- Change at 13:02 UTC, before either run had logged a step or saved state: sharing a GPU with the full-resolution
+  run slowed the stage-3L runs to well under half speed, so F-real and F-shuf were stopped and are queued to start by
+  themselves when both stage-3L runs on their box have written result.json (`scripts/afterL.sh` on the boxes).
 
 ## Caveats
 
