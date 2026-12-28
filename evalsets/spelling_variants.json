@@ -1,0 +1,405 @@
+{
+ "about": "Spelling-variation benchmark for romanised Hinglish and Banglish chat. Each group lists spellings of one message and one natural reply. Written by the assistant on 2026-12-28, not taken from any dataset and not in any training corpus; not yet reviewed by a native speaker.",
+ "groups": [
+  {
+   "lang": "hinglish",
+   "variants": [
+    "kya kar rahe ho",
+    "kya kr rhe ho",
+    "kya kar rhe ho?",
+    "kya kr rahe ho"
+   ],
+   "reply": "bas kuch nahi yaar, tum batao"
+  },
+  {
+   "lang": "hinglish",
+   "variants": [
+    "kya kar raha hai",
+    "kya kr rha h",
+    "kya kar rha hai?",
+    "kya kr raha hai"
+   ],
+   "reply": "kuch nahi bhai, bas timepass"
+  },
+  {
+   "lang": "hinglish",
+   "variants": [
+    "kaise ho",
+    "kese ho",
+    "kaise ho?",
+    "kaisey ho"
+   ],
+   "reply": "main theek hoon, tum kaise ho?"
+  },
+  {
+   "lang": "hinglish",
+   "variants": [
+    "kahan ho",
+    "kaha ho",
+    "kahaan ho?",
+    "khn ho"
+   ],
+   "reply": "ghar pe hoon, kyun kya hua?"
+  },
+  {
+   "lang": "hinglish",
+   "variants": [
+    "khana khaya",
+    "khana khaaya?",
+    "khana kha liya",
+    "khana khaya kya"
+   ],
+   "reply": "haan kha liya, tumne khaya?"
+  },
+  {
+   "lang": "hinglish",
+   "variants": [
+    "mujhe nahi pata",
+    "mujhe nhi pta",
+    "mujhe nai pata",
+    "muje nahi pata"
+   ],
+   "reply": "koi baat nahi, main pata karke batata hoon"
+  },
+  {
+   "lang": "hinglish",
+   "variants": [
+    "bahut accha hai",
+    "bohot acha hai",
+    "bht accha h",
+    "bahut achha hai"
+   ],
+   "reply": "thank you yaar, mujhe bhi pasand aaya"
+  },
+  {
+   "lang": "hinglish",
+   "variants": [
+    "theek hai",
+    "thik hai",
+    "thik h",
+    "theek h"
+   ],
+   "reply": "ok done, phir milte hain"
+  },
+  {
+   "lang": "hinglish",
+   "variants": [
+    "kal milte hain",
+    "kal milte hai",
+    "kl milte h",
+    "kal milte hein"
+   ],
+   "reply": "haan pakka, kitne baje?"
+  },
+  {
+   "lang": "hinglish",
+   "variants": [
+    "yaar this is kaafi interesting",
+    "yar this is kafi interesting",
+    "yaar this is kaafi intresting",
+    "yaar ye kaafi interesting hai"
+   ],
+   "reply": "haan na, mujhe bhi interesting laga"
+  },
+  {
+   "lang": "hinglish",
+   "variants": [
+    "mujhe lagta hai we should try again",
+    "mujhe lgta h we should try again",
+    "muje lagta hai we should try again",
+    "mujhe lagta he we should try again"
+   ],
+   "reply": "sahi hai, ek baar aur try karte hain"
+  },
+  {
+   "lang": "hinglish",
+   "variants": [
+    "haan bro, I'll call you baad mein",
+    "han bro, i'll call you baad me",
+    "haan bro ill call you bad mein",
+    "haa bro, I'll call u baad mein"
+   ],
+   "reply": "ok bro, free ho ke call karna"
+  },
+  {
+   "lang": "hinglish",
+   "variants": [
+    "aaj mood off hai",
+    "aj mood off h",
+    "aaj mood off he",
+    "aaj mood off hai yaar"
+   ],
+   "reply": "arre kya hua? batao na"
+  },
+  {
+   "lang": "hinglish",
+   "variants": [
+    "kitne baje aaoge",
+    "kitne bje aaoge",
+    "kitne baje aoge?",
+    "kitne baje aaoge?"
+   ],
+   "reply": "saat baje tak aa jaunga"
+  },
+  {
+   "lang": "hinglish",
+   "variants": [
+    "tumhara naam kya hai",
+    "tumhara nam kya h",
+    "tumhara naam kya he",
+    "tumara naam kya hai?"
+   ],
+   "reply": "mera naam FlyBrain hai"
+  },
+  {
+   "lang": "hinglish",
+   "variants": [
+    "mujhe neend aa rahi hai",
+    "mujhe nind aa rhi h",
+    "muje neend aa rahi he",
+    "mujhe neend aa rhi hai"
+   ],
+   "reply": "to so jao, kal baat karte hain"
+  },
+  {
+   "lang": "hinglish",
+   "variants": [
+    "shukriya dost",
+    "shukriya dst",
+    "sukriya dost",
+    "shukriyaa dost"
+   ],
+   "reply": "arre koi baat nahi yaar"
+  },
+  {
+   "lang": "hinglish",
+   "variants": [
+    "aaj bahut garmi hai",
+    "aj bht garmi h",
+    "aaj bohot garmi hai",
+    "aaj bahut garmi he"
+   ],
+   "reply": "haan yaar, AC ke bina mushkil hai"
+  },
+  {
+   "lang": "hinglish",
+   "variants": [
+    "chalo chai peete hain",
+    "chlo chai pite h",
+    "chalo chai pite hain",
+    "chalo chay peete hain"
+   ],
+   "reply": "haan chalo, mujhe bhi chai chahiye"
+  },
+  {
+   "lang": "hinglish",
+   "variants": [
+    "office mein bahut kaam hai",
+    "office me bht kaam h",
+    "office mein bohot kam hai",
+    "office me bahut kaam he"
+   ],
+   "reply": "thoda break le lo, sab ho jayega"
+  },
+  {
+   "lang": "banglish",
+   "variants": [
+    "tumi ki korcho",
+    "tumi ki korcho ekhon?",
+    "tumi ki korso",
+    "tmi ki korcho"
+   ],
+   "reply": "kichu na, boshe achi. tumi?"
+  },
+  {
+   "lang": "banglish",
+   "variants": [
+    "kemon acho",
+    "kemon aso",
+    "kmn acho",
+    "kemon achho?"
+   ],
+   "reply": "bhalo achi, tumi kemon acho?"
+  },
+  {
+   "lang": "banglish",
+   "variants": [
+    "tumi kothay jaccho",
+    "tumi kothai jaccho?",
+    "tumi kothay jacho",
+    "tmi kothay jaccho"
+   ],
+   "reply": "bajare jacchi, kichu lagbe?"
+  },
+  {
+   "lang": "banglish",
+   "variants": [
+    "ami bujhte parchi na",
+    "ami actually bujhte parchi na",
+    "ami bujte parchi na",
+    "ami bujhte parsi na"
+   ],
+   "reply": "accha, ami abar bujhiye bolchi"
+  },
+  {
+   "lang": "banglish",
+   "variants": [
+    "kalke let's meet",
+    "kalke lets meet somewhere",
+    "kal ke let's meet",
+    "kalke dekha kori"
+   ],
+   "reply": "thik ache, kothay dekha korbo?"
+  },
+  {
+   "lang": "banglish",
+   "variants": [
+    "achha, I'll send kore dichhi",
+    "accha, i'll send kore dicchi",
+    "acha ill send kore dichi",
+    "achha, I'll send kore dicchi"
+   ],
+   "reply": "ok, pathiye dao, ami dekhe nicchi"
+  },
+  {
+   "lang": "banglish",
+   "variants": [
+    "bhat kheyecho",
+    "bhat kheyecho?",
+    "vat kheyecho",
+    "bhaat kheyeso"
+   ],
+   "reply": "hya kheyechi, tumi kheyecho?"
+  },
+  {
+   "lang": "banglish",
+   "variants": [
+    "ami jani na",
+    "ami janina",
+    "ami jani nah",
+    "ami janinaa"
+   ],
+   "reply": "thik ache, ami khoj niye bolchi"
+  },
+  {
+   "lang": "banglish",
+   "variants": [
+    "khub bhalo laglo",
+    "khub valo laglo",
+    "khub bhalo laglo",
+    "khb bhalo laglo"
+   ],
+   "reply": "dhonnobad, amaro bhalo legeche"
+  },
+  {
+   "lang": "banglish",
+   "variants": [
+    "thik ache",
+    "thik ase",
+    "thik achhe",
+    "thik ache to"
+   ],
+   "reply": "ok, tahole pore kotha hobe"
+  },
+  {
+   "lang": "banglish",
+   "variants": [
+    "tomar naam ki",
+    "tomar nam ki",
+    "tomar naam ki?",
+    "tmr naam ki"
+   ],
+   "reply": "amar naam FlyBrain"
+  },
+  {
+   "lang": "banglish",
+   "variants": [
+    "aj khub gorom",
+    "aaj khub gorom",
+    "aj khub gorom porche",
+    "aj khb gorom"
+   ],
+   "reply": "hya, fan chara thaka jacche na"
+  },
+  {
+   "lang": "banglish",
+   "variants": [
+    "amar ghum pacche",
+    "amar ghum pachhe",
+    "amr ghum pacche",
+    "amar ghum passe"
+   ],
+   "reply": "tahole ghumiye poro, kal kotha hobe"
+  },
+  {
+   "lang": "banglish",
+   "variants": [
+    "cholo cha khai",
+    "chlo cha khai",
+    "cholo chaa khai",
+    "cholo cha khabo"
+   ],
+   "reply": "hya cholo, amaro cha lagbe"
+  },
+  {
+   "lang": "banglish",
+   "variants": [
+    "ami achi basay",
+    "ami basay achi",
+    "ami bashay achi",
+    "ami basai achi"
+   ],
+   "reply": "accha, ami tahole ashchi"
+  },
+  {
+   "lang": "banglish",
+   "variants": [
+    "tumi kokhon ashbe",
+    "tumi kokhon asbe",
+    "tumi kokhon ashbe?",
+    "tmi kkhn ashbe"
+   ],
+   "reply": "sondha saat tay ashbo"
+  },
+  {
+   "lang": "banglish",
+   "variants": [
+    "mon bhalo nei",
+    "mon valo nei",
+    "mon bhalo nai",
+    "aj mon bhalo nei"
+   ],
+   "reply": "ki hoyeche? amake bolo"
+  },
+  {
+   "lang": "banglish",
+   "variants": [
+    "office e onek kaj",
+    "office e onek kaaj",
+    "office a onek kaj",
+    "office e onk kaj"
+   ],
+   "reply": "ektu break nao, sob hoye jabe"
+  },
+  {
+   "lang": "banglish",
+   "variants": [
+    "dhonnobad bondhu",
+    "dhonnobaad bondhu",
+    "donnobad bondhu",
+    "dhonnobad bondu"
+   ],
+   "reply": "arey kono byapar na"
+  },
+  {
+   "lang": "banglish",
+   "variants": [
+    "ki khobor",
+    "ki khbr",
+    "ki khobor?",
+    "kii khobor"
+   ],
+   "reply": "bhalo khobor, tomar ki khobor?"
+  }
+ ]
+}

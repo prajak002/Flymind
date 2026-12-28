@@ -164,6 +164,24 @@ is the whole connectome, 166,700 neurons and 6,242,085 connections with a learne
   run slowed the stage-3L runs to well under half speed, so F-real and F-shuf were stopped and are queued to start by
   themselves when both stage-3L runs on their box have written result.json (`scripts/afterL.sh` on the boxes).
 
+## Stage 4: chitchat fine-tune (added 2026-12-28 at 13:50 UTC, before any stage-3L run had finished)
+
+- Start: the L-real watch and phone brains (fly-wired; the model the user wants on the watch), whatever L-dense scores.
+- Data (scripts/dialogue_corpus.py, corpus v3, romanised and code-mixed first as the user instructed):
+  `data3` 117.9 MB, permissive licences only: Hinglish 49% (IndicTalk romanised 25.5%, Gooftagoo 15.3%, Samvaad Latin
+  8.1%), Banglish 35.6% (IndicTalk romanised only), native-script Hindi / Bengali / mixed 12.4%, English 3.2% (not
+  repeated). `data3r` 126.3 MB = the same plus the research-only branch: EmpatheticDialogues (CC BY-NC, 4.9 MB) and
+  DailyDialogue-bn (CC BY-NC-SA, translated, 3.6 MB). Weights from `data3r` must not be released.
+  About 77% of `data3` is synthetic or generated; Banglish has no human-written source.
+- Runs: C-real (data3) and Cr-real (data3r), each 2.4e8 bytes, batch 256, window 512, lr 5e-4 (untuned), phone teaches
+  watch as before, seed 1. Then the queued full-resolution run.
+- Measures: held-out bits/byte per source (conversations never in training), and the spelling-variation benchmark
+  (evalsets/spelling_variants.json, 40 groups written by the assistant, not native-speaker reviewed; scripts/score_spelling.py):
+  spread of reply bits/byte across spellings of one message, and the margin over a wrong message. Scored for L-real
+  (before) and C-real / Cr-real (after), watch and phone.
+- What it can show: one seed; whether fine-tuning lowers held-out dialogue bits/byte and whether replies depend on the
+  message. It does not show that the brains hold a conversation: that needs people reading generated replies.
+
 ## Caveats
 
 - English bytes at 2e7 for stages 1-2; the device brains train on code-mixed bytes at 2e8.

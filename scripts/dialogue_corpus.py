@@ -10,8 +10,13 @@ Sources (licences read from the Hugging Face cards on 2026-12-28, all ungated):
   gf_hiR    Tensoic/gooftagoo               Apache-2.0   GENERATED Hinglish daily-life conversations
   bn_chat   rejauldu/ai-conversation        Apache-2.0   Bengali user / assistant pairs; provenance not documented
 Samvaad is labelled per conversation by its share of Devanagari letters: sv_hi > 50%, sv_mix 10-50%, sv_lat < 10%.
-Not used: Jontro (tool calls, not chat), sKT-Ai-Labs/HIN (gated), EmpatheticDialogues, BengaliChat and DailyDialogue-bn
-(non-commercial licences: need the user's decision).
+Research-only branch (--research <dir>, non-commercial licences; a model trained with it must not be released or used
+commercially until the licences are reviewed; write it to its own --out):
+  ed_en     facebook/empathetic_dialogues   CC BY-NC 4.0      human-written everyday English conversations
+  dd_bn     csebuetnlp/dailydialogue_bn     CC BY-NC-SA 4.0   TRANSLATED from English DailyDialog, Bengali script
+Not used: Jontro (tool calls, not chat), sKT-Ai-Labs/HIN (gated: needs the user's Hugging Face token), BengaliChat.
+Priority since 2026-12-28 (the user's corpus-v3 instruction): romanised, code-mixed Hinglish and Banglish first, native
+script a small share, English not repeated to inflate its share.
 Format, one conversation:  0x01 turn 0x02 turn 0x01 turn ... 0x03     (0x01: the person speaks, 0x02: the brain replies)
 Turns are kept whole. A turn longer than --max-turn bytes ends the conversation before it (with --shorten 1 it is cut to
 its first whole sentences that fit instead, and counted in corpus.json). A conversation is kept if at least 2 turns
@@ -143,6 +148,23 @@ def shorten(t, max_turn):
     return t[:best].strip()
 
 
+def empathetic(nc):
+    import pyarrow.parquet as pq
+    t = pq.read_table(os.path.join(nc, "empathetic", "default", "train", "0000.parquet"),
+                      columns=["conv_id", "utterance_idx", "utterance"]).to_pylist()
+    conv = {}
+    for r in t:
+        conv.setdefault(r["conv_id"], []).append((r["utterance_idx"], r["utterance"]))
+    for c in conv.values():
+        yield "ed_en", [(i % 2 == 1, clean(u.replace("_comma_", ","))) for i, (_, u) in enumerate(sorted(c))]
+
+
+def dailydialogue_bn(nc):
+    with open(os.path.join(nc, "dailydialogue_bn", "x", "dailydialogue_bn", "train.jsonl"), encoding="utf-8") as f:
+        for line in f:
+            yield "dd_bn", [(i % 2 == 1, clean(u)) for i, u in enumerate(json.loads(line)["source"])]
+
+
 def encode(turns, max_turn):
     out, n = [], 0
     for bot, t in turns:
@@ -164,11 +186,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--raw", required=True); ap.add_argument("--out", required=True)
     ap.add_argument("--max-turn", type=int, default=600)
-    ap.add_argument("--shorten", type=int, default=0); ap.add_argument("--repeat", type=int, default=3)
-    ap.add_argument("--mix", default="oa_en=.10,en_daily=.20,sv_hi=.10,sv_mix=.05,it_hiN=.10,it_bnN=.20,bn_chat=.05,"
-                                     "sv_lat=.04,it_hiR=.04,gf_hiR=.04,it_bnR=.08",
+    ap.add_argument("--shorten", type=int, default=0); ap.add_argument("--repeat", type=int, default=1)
+    ap.add_argument("--research", default="", help="folder with the non-commercial sets; adds ed_en and dd_bn")
+    ap.add_argument("--mix", default="it_hiR=.25,gf_hiR=.15,sv_lat=.08,it_bnR=.35,en_daily=.03,oa_en=.01,ed_en=.10,"
+                                     "it_hiN=.03,it_bnN=.03,sv_hi=.03,sv_mix=.03,dd_bn=.03,bn_chat=.01",
                     help="byte share of each set in train.bin; a set with too little data gives what it has")
-    ap.add_argument("--train-bytes", type=float, default=6e7)
+    ap.add_argument("--train-bytes", type=float, default=1.2e8)
     a = ap.parse_args()
     SHORTEN[0] = bool(a.shorten)
     os.makedirs(a.out, exist_ok=True)
@@ -189,6 +212,8 @@ def main():
             sets.setdefault(name, dict(train=[], valid=[]))[split].append(e)
     feed(samvaad(a.raw)); feed(oasst(a.raw)); feed(daily(a.raw)); feed(gooftagoo(a.raw)); feed(bn_chat(a.raw))
     feed(indictalk(a.raw, "hindi", "hi")); feed(indictalk(a.raw, "bengali", "bn"))
+    if a.research:
+        feed(empathetic(a.research)); feed(dailydialogue_bn(a.research))
     rnd = random.Random(0)
     info, train, allv = {}, [], []
     for name in sorted(sets):
@@ -218,8 +243,9 @@ def main():
         info[k]["train_share"] = info[k]["train_bytes"] / max(1, len(tb))
     json.dump(dict(format="0x01 person, 0x02 brain, 0x03 end of conversation", max_turn=a.max_turn, train_bytes=len(tb),
                    turns_shortened=CUTS[0],
-                   synthetic=["it_hiN", "it_hiR", "it_bnN", "it_bnR", "en_daily", "gf_hiR"], human=["oa_en"],
-                   undocumented=["bn_chat"], assistant_style=["sv_hi", "sv_mix", "sv_lat"], sets=info), open(os.path.join(a.out, "corpus.json"), "w"),
+                   synthetic=["it_hiN", "it_hiR", "it_bnN", "it_bnR", "en_daily", "gf_hiR"], human=["oa_en", "ed_en"],
+                   undocumented=["bn_chat"], assistant_style=["sv_hi", "sv_mix", "sv_lat"], translated=["dd_bn"],
+                   research_only_non_commercial=["ed_en", "dd_bn"] if a.research else [], sets=info), open(os.path.join(a.out, "corpus.json"), "w"),
               indent=1, ensure_ascii=False)
     for k, v in info.items():
         print(f"{k}: seen {v['seen']:,} kept {v['kept']:,} (too short or long {v['short']:,}, dup {v['dup']:,}); train "
