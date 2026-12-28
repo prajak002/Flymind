@@ -164,7 +164,7 @@ is the whole connectome, 166,700 neurons and 6,242,085 connections with a learne
   run slowed the stage-3L runs to well under half speed, so F-real and F-shuf were stopped and are queued to start by
   themselves when both stage-3L runs on their box have written result.json (`scripts/afterL.sh` on the boxes).
 
-## Stage 4: chitchat fine-tune (added 2026-12-28 at 13:50 UTC, before any stage-3L run had finished)
+## Stage 4: chitchat fine-tune (added 2026-12-28 at 13:42 UTC, before any stage-3L run had finished)
 
 - Start: the L-real watch and phone brains (fly-wired; the model the user wants on the watch), whatever L-dense scores.
 - Data (scripts/dialogue_corpus.py, corpus v3, romanised and code-mixed first as the user instructed):
