@@ -1,0 +1,485 @@
+{
+ "format": "flybrain-apple-2",
+ "size": "tiny",
+ "params_total": 191945,
+ "config": {
+  "K": 1,
+  "P": 64,
+  "d": 8,
+  "D": 32,
+  "layers": 2,
+  "seq": 24,
+  "vocab": 256,
+  "th": 2,
+  "sh": 4,
+  "f": 32,
+  "membrane": 3,
+  "n_in": 10,
+  "n_out": 8
+ },
+ "cx": null,
+ "mb": null,
+ "lb": 0.0,
+ "inp": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9
+ ],
+ "outp": [
+  10,
+  11,
+  12,
+  13,
+  14,
+  15,
+  16,
+  17
+ ],
+ "mod": [
+  18,
+  19
+ ],
+ "params": [
+  {
+   "name": "out_bias",
+   "shape": [
+    256
+   ],
+   "count": 256
+  },
+  {
+   "name": "logit_scale",
+   "shape": [],
+   "count": 1
+  },
+  {
+   "name": "inject",
+   "shape": [
+    1,
+    32,
+    80
+   ],
+   "count": 2560
+  },
+  {
+   "name": "rest",
+   "shape": [
+    64,
+    1,
+    1,
+    8
+   ],
+   "count": 512
+  },
+  {
+   "name": "emb.weight",
+   "shape": [
+    256,
+    32
+   ],
+   "count": 8192
+  },
+  {
+   "name": "norm.weight",
+   "shape": [
+    32
+   ],
+   "count": 32
+  },
+  {
+   "name": "norm.bias",
+   "shape": [
+    32
+   ],
+   "count": 32
+  },
+  {
+   "name": "blocks.0.membrane",
+   "shape": [
+    3,
+    64,
+    1,
+    1,
+    8
+   ],
+   "count": 1536
+  },
+  {
+   "name": "blocks.0.Wqkv",
+   "shape": [
+    64,
+    8,
+    24
+   ],
+   "count": 12288
+  },
+  {
+   "name": "blocks.0.Wo_t",
+   "shape": [
+    64,
+    8,
+    8
+   ],
+   "count": 4096
+  },
+  {
+   "name": "blocks.0.Wqkv_s",
+   "shape": [
+    64,
+    8,
+    24
+   ],
+   "count": 12288
+  },
+  {
+   "name": "blocks.0.Wo_s",
+   "shape": [
+    64,
+    8,
+    8
+   ],
+   "count": 4096
+  },
+  {
+   "name": "blocks.0.W1",
+   "shape": [
+    64,
+    8,
+    32
+   ],
+   "count": 16384
+  },
+  {
+   "name": "blocks.0.W2",
+   "shape": [
+    64,
+    32,
+    8
+   ],
+   "count": 16384
+  },
+  {
+   "name": "blocks.0.edge_bias",
+   "shape": [
+    4,
+    64,
+    64
+   ],
+   "count": 16384
+  },
+  {
+   "name": "blocks.0.prior_gain",
+   "shape": [
+    4
+   ],
+   "count": 4
+  },
+  {
+   "name": "blocks.0.rho",
+   "shape": [
+    64,
+    64
+   ],
+   "count": 4096
+  },
+  {
+   "name": "blocks.0.mod_gain",
+   "shape": [
+    8,
+    4
+   ],
+   "count": 32
+  },
+  {
+   "name": "blocks.0.n1.w",
+   "shape": [
+    64,
+    1,
+    1,
+    8
+   ],
+   "count": 512
+  },
+  {
+   "name": "blocks.0.n2.w",
+   "shape": [
+    64,
+    1,
+    1,
+    8
+   ],
+   "count": 512
+  },
+  {
+   "name": "blocks.0.n3.w",
+   "shape": [
+    64,
+    1,
+    1,
+    8
+   ],
+   "count": 512
+  },
+  {
+   "name": "blocks.1.membrane",
+   "shape": [
+    3,
+    64,
+    1,
+    1,
+    8
+   ],
+   "count": 1536
+  },
+  {
+   "name": "blocks.1.Wqkv",
+   "shape": [
+    64,
+    8,
+    24
+   ],
+   "count": 12288
+  },
+  {
+   "name": "blocks.1.Wo_t",
+   "shape": [
+    64,
+    8,
+    8
+   ],
+   "count": 4096
+  },
+  {
+   "name": "blocks.1.Wqkv_s",
+   "shape": [
+    64,
+    8,
+    24
+   ],
+   "count": 12288
+  },
+  {
+   "name": "blocks.1.Wo_s",
+   "shape": [
+    64,
+    8,
+    8
+   ],
+   "count": 4096
+  },
+  {
+   "name": "blocks.1.W1",
+   "shape": [
+    64,
+    8,
+    32
+   ],
+   "count": 16384
+  },
+  {
+   "name": "blocks.1.W2",
+   "shape": [
+    64,
+    32,
+    8
+   ],
+   "count": 16384
+  },
+  {
+   "name": "blocks.1.edge_bias",
+   "shape": [
+    4,
+    64,
+    64
+   ],
+   "count": 16384
+  },
+  {
+   "name": "blocks.1.prior_gain",
+   "shape": [
+    4
+   ],
+   "count": 4
+  },
+  {
+   "name": "blocks.1.rho",
+   "shape": [
+    64,
+    64
+   ],
+   "count": 4096
+  },
+  {
+   "name": "blocks.1.mod_gain",
+   "shape": [
+    8,
+    4
+   ],
+   "count": 32
+  },
+  {
+   "name": "blocks.1.n1.w",
+   "shape": [
+    64,
+    1,
+    1,
+    8
+   ],
+   "count": 512
+  },
+  {
+   "name": "blocks.1.n2.w",
+   "shape": [
+    64,
+    1,
+    1,
+    8
+   ],
+   "count": 512
+  },
+  {
+   "name": "blocks.1.n3.w",
+   "shape": [
+    64,
+    1,
+    1,
+    8
+   ],
+   "count": 512
+  },
+  {
+   "name": "n_out.w",
+   "shape": [
+    8,
+    1,
+    1,
+    8
+   ],
+   "count": 64
+  },
+  {
+   "name": "readout.weight",
+   "shape": [
+    32,
+    64
+   ],
+   "count": 2048
+  }
+ ],
+ "init_weights": "tiny.init.bin",
+ "graph": "tiny.graph.bin",
+ "selftest": {
+  "weights": "tiny.st.bin",
+  "grads": "tiny.grads.bin",
+  "ids": [
+   37,
+   235,
+   140,
+   72,
+   255,
+   137,
+   203,
+   133,
+   79,
+   192,
+   144,
+   129,
+   204,
+   71,
+   237,
+   252,
+   134,
+   25,
+   178,
+   20,
+   254,
+   101,
+   146,
+   212
+  ],
+  "targets": [
+   139,
+   252,
+   234,
+   156,
+   157,
+   142,
+   50,
+   68,
+   215,
+   215,
+   233,
+   241,
+   247,
+   222,
+   96,
+   86,
+   141,
+   233,
+   137,
+   7,
+   63,
+   61,
+   22,
+   57
+  ],
+  "loss": 5.628234386444092,
+  "losses_after_steps": [
+   5.628234386444092,
+   5.321812152862549,
+   5.183522701263428,
+   5.120882034301758,
+   5.071491241455078,
+   5.01310396194458
+  ],
+  "adamw": {
+   "lr": 0.003,
+   "clip": 1.0,
+   "wd": 0.01,
+   "b1": 0.9,
+   "b2": 0.999,
+   "eps": 1e-08
+  },
+  "logits_row0": [
+   0.8885828256607056,
+   0.7918259501457214,
+   0.523129940032959,
+   -1.2481164932250977,
+   0.3490135669708252,
+   0.2691054344177246,
+   0.45659828186035156,
+   0.8719953298568726
+  ],
+  "zero_grads": []
+ },
+ "flyformer_config": {
+  "arch": "flyformer",
+  "brains": 1,
+  "d_emb": 32,
+  "layers": 2,
+  "pops": 64,
+  "pop_dim": 8,
+  "pop_mlp": 4.0,
+  "pop_act": "relu2",
+  "pop_head_dim": 4,
+  "syn_heads": 4,
+  "syn_k": 8,
+  "membrane": 3,
+  "top_k": 2,
+  "min_syn": 5,
+  "wiring": "real",
+  "subsample_neurons": 0,
+  "pop_experts": 0,
+  "pop_topk": 2,
+  "tokenizer": "smol49k",
+  "vocab": 256
+ },
+ "torch": "2.16.0+cu132"
+}

@@ -79,6 +79,7 @@ def set_tokenizer(name):
 
 # ============================================================================ small utils
 RANK, WORLD, LOCAL = int(os.environ.get("RANK", 0)), int(os.environ.get("WORLD_SIZE", 1)), int(os.environ.get("LOCAL_RANK", 0))
+EXPORT_SAFE = os.environ.get("FLYMIND_EXPORT_SAFE", "") == "1"   # core-ATen-only ops, for on-device (ExecuTorch) export
 
 
 def log(*a):
@@ -192,11 +193,26 @@ class TiedLMMixin:
         self.logit_scale = nn.Parameter(torch.tensor(0.1))
 
 
+def sdpa(q, k, v, attn_mask=None):
+    """F.scaled_dot_product_attention, or with EXPORT_SAFE its plain matmul-softmax form (core ATen ops only, so the
+    backward pass exports to ExecuTorch). attn_mask is boolean (True = may attend) or additive."""
+    if not EXPORT_SAFE:
+        return F.scaled_dot_product_attention(q, k, v, attn_mask=attn_mask)
+    att = (q @ k.transpose(-2, -1)) / math.sqrt(q.shape[-1])
+    if attn_mask is not None:
+        att = torch.where(attn_mask, att, torch.finfo(att.dtype).min) if attn_mask.dtype == torch.bool else att + attn_mask
+    return torch.softmax(att, -1) @ v
+
+
 def segment_info(reset):
     """Positions inside each document and a causal, document-blocked attention mask from reset flags."""
     B, T = reset.shape
     idx = torch.arange(T, device=reset.device)
-    start = torch.cummax(idx[None] * reset, dim=1).values
+    if EXPORT_SAFE:      # on-device export: cummax is not a core ATen op; same values from a masked max, O(T^2)
+        tri = idx[:, None] >= idx[None, :]
+        start = (tri[None] * (idx[None] * reset)[:, None, :]).amax(-1)
+    else:
+        start = torch.cummax(idx[None] * reset, dim=1).values
     pos = idx[None] - start
     seg = reset.cumsum(1)
     mask = (seg[:, :, None] == seg[:, None, :]) & (idx[None, :, None] >= idx[None, None, :])
@@ -245,7 +261,7 @@ class Attention(nn.Module):
     def forward(self, x, pos, mask, head_gain=None):
         B, T, _ = x.shape
         q, k, v = self.qkv(x).view(B, T, 3, self.h, self.hd).permute(2, 0, 3, 1, 4)
-        y = F.scaled_dot_product_attention(self.rope(q, pos), self.rope(k, pos), v, attn_mask=mask).transpose(1, 2)
+        y = sdpa(self.rope(q, pos), self.rope(k, pos), v, attn_mask=mask).transpose(1, 2)
         if head_gain is not None:                                        # [B, T, heads] neuromodulatory gain
             y = y * head_gain[..., None]
         return self.out(y.reshape(B, T, -1))
@@ -1243,7 +1259,7 @@ class CXMixer(nn.Module):
         h = self.up(self.norm(z))
         D = h.shape[-1]
         q, k, v = self.qkv(h).view(B, T, 3, self.H, D // self.H).permute(2, 3, 0, 1, 4)   # [3, H, B, T, dh]
-        y = F.scaled_dot_product_attention(_rope(q, pos), _rope(k, pos), v, attn_mask=mask.transpose(0, 1))
+        y = sdpa(_rope(q, pos), _rope(k, pos), v, attn_mask=mask.transpose(0, 1))
         h = h + self.o(y.permute(1, 2, 0, 3).reshape(B, T, D))
         if self.mlp is not None:
             h = h + self.mlp(h)
@@ -1336,7 +1352,7 @@ class FlyBlock(nn.Module):
         """Temporal attention from queries (positions pos_q) to keys (pos_k); mask [B, 1, Tq, Tk]."""
         Pn, B, Tq, d = q.shape
         q, k, v = _rope(self._heads_t(q), pos_q), _rope(self._heads_t(k), pos_k), self._heads_t(v)
-        y = F.scaled_dot_product_attention(q, k, v, attn_mask=mask.transpose(0, 1))
+        y = sdpa(q, k, v, attn_mask=mask.transpose(0, 1))
         y = y.view(Pn, self.th, B, Tq, d // self.th).permute(0, 2, 3, 1, 4).reshape(Pn, B, Tq, d)
         return _pmm(y, self.Wo_t)
 
@@ -1840,7 +1856,7 @@ class F5Block(nn.Module):
         ok = ok | (kpos == qpos)[None]
         chunk_q = lambda t: F.pad(t, (0, 0, 0, pe)).view(Pn * th, B, C, w, dh)
         chunk_k = lambda t: F.pad(t, (0, 0, w, pe)).unfold(2, 2 * w, w).transpose(-1, -2)
-        y = F.scaled_dot_product_attention(chunk_q(q), chunk_k(k), chunk_k(v), attn_mask=ok[None])
+        y = sdpa(chunk_q(q), chunk_k(k), chunk_k(v), attn_mask=ok[None])
         y = y.reshape(Pn * th, B, C * w, dh)[:, :, :T]
         y = y.view(Pn, th, B, T, dh).permute(0, 2, 3, 1, 4).reshape(Pn, B, T, d)
         return x + _pmm(y, self.Wo_t)
@@ -2028,6 +2044,7 @@ class FlySlice(TiedLMMixin, nn.Module):
         wide = np.isin(sub, ("sensory", "descending"))
         widths = slice_widths(D, np.where(wide, float(a.fs_wide), 1.0))
         pidx = np.repeat(np.arange(P), widths)                                   # population of every stream dim
+        self.pop_of_dim, self.sub_of_dim = pidx, sub[pidx]                       # (plain arrays, not state: task-head wiring)
         pm = np.asarray(pg["mask"], bool) | np.eye(P, dtype=bool)
         if a.fs_mask == "dense":                                                 # control: no wiring at all
             pm = np.ones((P, P), bool)
@@ -2037,6 +2054,13 @@ class FlySlice(TiedLMMixin, nn.Module):
         dale = np.where(np.eye(P, dtype=bool), 1.0, np.asarray(pg["dale"], np.float64))
         if a.fs_mask == "dense":
             rel, dale = np.ones((P, P)), np.ones((P, P))
+        if a.fs_mask == "random":    # control: generic block sparsity, same number of links, no fly structure
+            n_links = int(pm.sum()) - P                                          # off-diagonal links of the real mask
+            rng = np.random.default_rng(int(getattr(a, "shuffle_seed", 0)) + 7919)
+            off = np.flatnonzero(~np.eye(P, dtype=bool))
+            pm = np.eye(P, dtype=bool)
+            pm.flat[rng.choice(off, n_links, replace=False)] = True
+            rel, dale = np.ones((P, P)), np.ones((P, P))                         # no synapse strengths, no Dale signs
         if a.fs_mask == "prior":     # wiring as a prior: every connection trainable, real synapses start at their strength
             rel = np.where(pm, rel, 0.11)                                        # and Dale sign, the rest at the weakest
             dale = np.where(pm, dale, 1.0)
@@ -3369,8 +3393,9 @@ def main():
     g.add_argument("--fs-dan", type=int, default=1, help="0 = no dopamine gain on the attention heads")
     g.add_argument("--fs-io", choices=["full", "strict"], default="full",
                    help="strict: tokens enter only sensory slices, logits are read only from descending slices")
-    g.add_argument("--fs-mask", choices=["real", "dense", "prior"], default="real",
-                   help="dense: state path ignores the wiring (control); prior: dense, initialised from the wiring")
+    g.add_argument("--fs-mask", choices=["real", "dense", "prior", "random"], default="real",
+                   help="dense: state path ignores the wiring (control); prior: dense, initialised from the wiring; "
+                        "random: as many links as the real mask, placed at random, no strengths or signs (control)")
     g.add_argument("--fs-wide", type=float, default=4.0, help="slice width of sensory and descending populations relative to the others")
     g.add_argument("--fs-gates", choices=["learned", "fixed"], default="learned", help="fixed: synapse strengths stay at the measured values")
     g = ap.add_argument_group("flymind-5 (five state-space brains + hierarchical population attention)")
