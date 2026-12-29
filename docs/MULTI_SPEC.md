@@ -182,6 +182,51 @@ is the whole connectome, 166,700 neurons and 6,242,085 connections with a learne
 - What it can show: one seed; whether fine-tuning lowers held-out dialogue bits/byte and whether replies depend on the
   message. It does not show that the brains hold a conversation: that needs people reading generated replies.
 
+## Stage 3L results (read 2026-12-29; 1 seed each, 6e8 bytes, mean valid bits/byte over the six sets)
+
+| arm | watch (8.2M) | phone (48.9M) |
+|---|---|---|
+| L-real, FlyFormer-S real wiring | 1.4482 | 1.3232 |
+| L-shuf, shuffled connectome | 1.4511 | 1.3218 |
+| L-dense, no mask | 1.4207 | 1.3015 |
+| L-tf, size-matched transformer | 1.4333 | 1.3142 |
+
+Reading: real and shuffled wiring tie (0.1% on the phone brain, one seed). The dense model is 1.64% better than real
+wiring on the phone brain and 1.9% on the watch brain; the transformer is 0.7% and 1.0% better. Shipping rule: 1.64% is
+over the 1.5% line, so both are reported and the choice is the user's; stage 4 started from L-real as fixed in advance.
+
+## Stage 3F results (read 2026-12-29; 1 seed, 1e7 bytes, 1024 windows)
+
+F-real 1.9605 bits/byte (91,493,581 parameters), F-shuf 1.9704 (91,352,449): a 0.5% gap on one seed, inside noise.
+About 824 to 853 bytes/s of training with the GPU to itself.
+
+## Stage 4 results (read 2026-12-29; 1 seed)
+
+Mean held-out bits/byte over each run's own sets (10 for C-real, 12 for Cr-real, so the two means are not comparable):
+C-real watch 1.1156, phone 0.9812; Cr-real watch 1.1333, phone 0.9982.
+
+Spelling-variation benchmark, reply bits/byte (margin over a wrong message):
+
+| | L-real (before) | C-real | Cr-real |
+|---|---|---|---|
+| watch, Hinglish | 3.604 (2.0%) | 2.775 (0.6%) | 2.484 (3.4%) |
+| watch, Banglish | 3.506 (3.1%) | 3.424 (3.0%) | 3.101 (3.5%) |
+| phone, Hinglish | 3.519 (3.7%) | 2.443 (5.8%) | 2.210 (5.5%) |
+| phone, Banglish | 3.551 (1.9%) | 3.279 (3.8%) | 2.946 (3.6%) |
+
+Reading: fine-tuning lowers reply bits/byte, more for Hinglish than Banglish. The margins stay small, so the reply
+depends only weakly on the message; replies sampled from the exported C-real brains read as fluent Hinglish or Banglish
+but are mostly off-topic. Spread across spellings is 7.5% to 9.3% after fine-tuning. Nobody has rated generated replies.
+
+## Android chat app (2026-12-29)
+
+`android/chat` (FlyBrain Chat, ai.flymind.chat) runs the C-real watch and phone brains offline through ExecuTorch 1.5.1.
+`scripts/chat_export.py` writes one program per brain with a method per window length (64, 128, 256, 512 bytes); the
+synaptic state scan is exported in an exact block-wise form because ExecuTorch has no logcumsumexp kernel. Checked on
+the box against the PyTorch model: max logit error 1.6e-4 (watch) and 1.1e-3 (phone); 48 to 130 ms per byte (watch) and
+131 to 373 ms per byte (phone) for windows up to 256 on 4 server CPU threads. The app keeps 256 bytes of conversation.
+Not yet run on a phone: nothing is claimed for a device until it has.
+
 ## Caveats
 
 - English bytes at 2e7 for stages 1-2; the device brains train on code-mixed bytes at 2e8.

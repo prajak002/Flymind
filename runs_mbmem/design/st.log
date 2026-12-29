@@ -1,0 +1,1 @@
+mb-M256-k16-c16-learned-st: 218,624 parameters, state 256 x 64 per layer, 16 rows touched per token, MQAR 32 pairs / 256 tokens / vocab 512, seed 1

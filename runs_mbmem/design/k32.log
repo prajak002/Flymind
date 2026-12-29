@@ -1,0 +1,2 @@
+mb-M256-k32-c16-learned-hard: 218,624 parameters, state 256 x 64 per layer, 32 rows touched per token, MQAR 32 pairs / 256 tokens / vocab 512, seed 1
+  step 250 loss 5.565 acc 0.004  288s

@@ -1,0 +1,10 @@
+gdn-dk64: 165,572 parameters, state 64 x 64 per layer, 64 rows touched per token, MQAR 32 pairs / 256 tokens / vocab 512, seed 1
+  step 250 loss 5.566 acc 0.004  324s
+  step 500 loss 5.551 acc 0.004  648s
+  step 750 loss 5.491 acc 0.024  971s
+  step 1000 loss 4.792 acc 0.132  1296s
+  step 1250 loss 1.845 acc 0.615  1619s
+  step 1500 loss 0.832 acc 0.816  1943s
+  step 1750 loss 0.633 acc 0.849  2217s
+  step 2000 loss 0.655 acc 0.857  3724s
+FINAL gdn-dk64 seed 1: recall accuracy 0.8561

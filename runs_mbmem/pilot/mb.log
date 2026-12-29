@@ -1,0 +1,10 @@
+mb-M256-k16-c16-learned: 218,624 parameters, state 256 x 64 per layer, 16 rows touched per token, MQAR 32 pairs / 256 tokens / vocab 512, seed 1
+  step 250 loss 5.565 acc 0.004  271s
+  step 500 loss 5.547 acc 0.005  541s
+  step 750 loss 5.471 acc 0.022  813s
+  step 1000 loss 5.229 acc 0.062  1085s
+  step 1250 loss 4.049 acc 0.223  1355s
+  step 1500 loss 3.652 acc 0.246  1626s
+  step 1750 loss 3.800 acc 0.224  1899s
+  step 2000 loss 3.775 acc 0.221  2170s
+FINAL mb-M256-k16-c16-learned seed 1: recall accuracy 0.2241

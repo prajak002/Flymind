@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "flybrain"
-include(":core", ":phone", ":wear")
+include(":core", ":phone", ":wear", ":chat")

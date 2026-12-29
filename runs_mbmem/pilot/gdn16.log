@@ -1,0 +1,6 @@
+gdn-dk16: 153,284 parameters, state 16 x 64 per layer, 16 rows touched per token, MQAR 32 pairs / 256 tokens / vocab 512, seed 1
+  step 250 loss 5.567 acc 0.004  520s
+  step 500 loss 5.551 acc 0.004  1028s
+  step 750 loss 5.551 acc 0.005  1546s
+  step 1000 loss 5.547 acc 0.004  2051s
+  step 1250 loss 5.548 acc 0.003  2287s
