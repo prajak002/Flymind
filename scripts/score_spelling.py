@@ -41,7 +41,7 @@ def run(a):
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     out = {}
     for size in ("watch", "phone"):
-        m, _ = ts.build(a, "tf" if res.get("brain") == "tf" else res.get("wiring", "real"), size, int(res.get("seed", 1)))
+        m, _ = ts.build(a, "tf" if res.get("brain") == "tf" else res.get("wiring", "real"), size, int(res.get("wiring_seed", res.get("seed", 1))))
         m.load_state_dict(torch.load(os.path.join(E["run"], size + ".pt"), map_location="cpu"))
         m.to(dev).eval()
         for lang in ("hinglish", "banglish"):
