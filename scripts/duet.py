@@ -30,7 +30,7 @@ from device_export import VOCAB
 
 OPTS = ("--brain", "--wiring", "--alpha", "--beta", "--tau", "--seed", "--lr", "--lr-tf", "--tokens", "--batch",
         "--seq", "--ckpt", "--out", "--data", "--eval-windows", "--sets", "--set", "--set-watch", "--set-phone", "--init",
-        "--save-every")
+        "--save-every", "--reply-only")
 LN2 = math.log(2)
 
 
@@ -49,23 +49,47 @@ def fwd(m, x):
     return feats, m.logits(feats).float(), lb                          # logits [T, B, V]
 
 
-def losses(w, p, gate, x, y, alpha, beta, tau):
+def reply_mask(x):
+    """[B, T] bool: the byte to predict after x[:, t] belongs to a reply (dialogue format: 0x01 person, 0x02 brain,
+    0x03 end). True from a 0x02 up to and including the position whose target is the next 0x01 / 0x03, so the brain
+    also learns where a reply stops. Bytes before the first marker of a window are not counted."""
+    pos = torch.arange(x.shape[1], device=x.device).expand_as(x)
+    last = torch.where((x >= 1) & (x <= 3), pos, torch.full_like(pos, -1)).cummax(1).values
+    return x.gather(1, last.clamp_min(0)).eq(2) & last.ge(0)
+
+
+def tool_mask(x, y):
+    """[B, T] bool for corpora with tool calls (scripts/tool_chats.py: 0x04 call, 0x05 result): everything the brain
+    itself writes. That is the reply as in reply_mask, the call after 0x04 up to and including the 0x05 that ends it,
+    and the choice the brain makes after the person's message (0x04: call a tool, 0x02: just answer). The result
+    after 0x05 and the 0x02 that follows it are written by the app and are not counted."""
+    pos = torch.arange(x.shape[1], device=x.device).expand_as(x)
+    last = torch.where((x >= 1) & (x <= 5), pos, torch.full_like(pos, -1)).cummax(1).values
+    m = x.gather(1, last.clamp_min(0))
+    return last.ge(0) & (m.eq(2) | m.eq(4) | (m.eq(1) & (y.eq(2) | y.eq(4))))
+
+
+def losses(w, p, gate, x, y, alpha, beta, tau, reply_only=False):
     fw, lw, lbw = fwd(w, x)
     fp, lp, lbp = fwd(p, x)
     yt = y.t()
+    wt = (tool_mask(x, y).t().reshape(-1).float() if reply_only == 2 else reply_mask(x).t().reshape(-1).float() if reply_only
+          else torch.ones(yt.numel(), device=x.device))
+    wt = wt / wt.sum().clamp_min(1)                                    # mean over the counted bytes
     ce_w = F.cross_entropy(lw.reshape(-1, VOCAB), yt.reshape(-1), reduction="none")
-    ce_p = F.cross_entropy(lp.reshape(-1, VOCAB), yt.reshape(-1))
-    loss = ce_p + ce_w.mean() + lbw + lbp
+    ce_p = (F.cross_entropy(lp.reshape(-1, VOCAB), yt.reshape(-1), reduction="none") * wt).sum()
+    cw = (ce_w * wt).sum()
+    loss = ce_p + cw + lbw + lbp
     kl = torch.zeros((), device=x.device)
     if alpha > 0:
         t_log = F.log_softmax(lp.detach() / tau, -1)
         s_log = F.log_softmax(lw / tau, -1)
-        kl = (t_log.exp() * (t_log - s_log)).sum(-1).mean() * tau * tau
+        kl = ((t_log.exp() * (t_log - s_log)).sum(-1).reshape(-1) * wt).sum() * tau * tau
         loss = loss + alpha * kl
     g = gate(fw.detach()).squeeze(-1).reshape(-1)                      # predicted surprise in bits
     gl = F.smooth_l1_loss(g, ce_w.detach() / LN2)
     loss = loss + beta * gl
-    return loss, ce_w.mean().item() / LN2, ce_p.item() / LN2, kl.item(), gl.item()
+    return loss, cw.item() / LN2, ce_p.item() / LN2, kl.item(), gl.item()
 
 
 @torch.no_grad()
@@ -74,7 +98,7 @@ def per_byte(w, p, gate, va, T, n_win, dev):
     for m in (w, p, gate):
         m.eval()
     starts = np.linspace(0, len(va) - T - 2, n_win).astype(np.int64)
-    out = {k: [] for k in ("w", "p", "g", "agree")}
+    out = {k: [] for k in ("w", "p", "g", "agree", "r")}
     for i in range(0, n_win, 64):
         idx = starts[i:i + 64]
         win = torch.from_numpy(np.stack([va[s:s + T + 1] for s in idx]).astype(np.int64)).to(dev)
@@ -86,6 +110,7 @@ def per_byte(w, p, gate, va, T, n_win, dev):
         out["w"].append(nw.t().cpu()); out["p"].append(npb.t().cpu())
         out["g"].append(gate(fw).squeeze(-1).t().cpu())
         out["agree"].append((lw.argmax(-1) == lp.argmax(-1)).t().cpu())
+        out["r"].append(reply_mask(x).cpu())
     for m in (w, p, gate):
         m.train()
     return {k: torch.cat(v).numpy() for k, v in out.items()}           # [n_win, T]
@@ -140,13 +165,19 @@ def run(a):
     tokens, B, T = float(E.get("tokens", 2e8)), int(E.get("batch", 48)), int(E.get("seq", 256))
     out, data, n_win = E["out"], E.get("data", "runs_duet/data"), int(E.get("eval_windows", 512))
     sets = E.get("sets", "en,hi,bn,hiL,bnL,bnR").split(",")
+    reply_only = int(E.get("reply_only", "0"))                         # 1: loss on the reply bytes only (dialogue corpora);
+                                                                       # 2: also tool calls and the call-or-answer choice
     os.makedirs(out, exist_ok=True)
     logf = open(os.path.join(out, "log.txt"), "a")
     log = lambda s: (print(s, flush=True), logf.write(s + "\n"), logf.flush())
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     if os.environ.get("DUET_TF32") == "1":                             # faster float32 matmul on the GPU (large runs)
         torch.backends.cuda.matmul.allow_tf32 = torch.backends.cudnn.allow_tf32 = True
-    w, p, gate = build_pair(a, brain, wiring, seed)
+    wseed = seed                                                       # seed of the wiring (which shuffle) and of the initial weights
+    if E.get("init") and os.path.exists(os.path.join(E["init"], "result.json")):   # fine-tuning keeps the wiring the starting
+        r0 = json.load(open(os.path.join(E["init"], "result.json")))               # brains were trained with: a shuffled brain
+        wseed = int(r0.get("wiring_seed", r0.get("seed", seed)))                   # must not get another shuffle under its weights
+    w, p, gate = build_pair(a, brain, wiring, wseed)
     if brain == "fly" and E.get("ckpt", "1") == "1":                   # activation checkpointing per FlyFormer block:
         w.ckpt = p.ckpt = True                                         # same math, ~5x less GPU memory, slower
     if E.get("init"):                                                  # fine-tuning: start from a finished run's weights
@@ -192,7 +223,7 @@ def run(a):
     for s in range(s0, steps):
         idx = rng.integers(0, len(tr) - T - 1, B)
         win = torch.from_numpy(np.stack([tr[i:i + T + 1] for i in idx]).astype(np.int64)).to(dev, non_blocking=True)
-        loss, bw, bp, kl, gl = losses(w, p, gate, win[:, :-1], win[:, 1:], alpha, beta, tau)
+        loss, bw, bp, kl, gl = losses(w, p, gate, win[:, :-1], win[:, 1:], alpha, beta, tau, reply_only)
         if not math.isfinite(loss.item()):
             log(f"step {s}: loss not finite, stopping")
             json.dump(dict(brain=brain, wiring=wiring, alpha=alpha, seed=seed, diverged_at=s), open(os.path.join(out, "result.json"), "w"))
@@ -209,8 +240,8 @@ def run(a):
                 f"watch {row[2]:.3f} phone {row[3]:.3f} bits/byte, {(s + 1) * B * T / (time.time() - t0):,.0f} bytes/s")
         if save_every and (s + 1) % save_every == 0 and s + 1 < steps:
             save_state(s + 1, time.time() - t0)
-    res = dict(brain=brain, wiring=wiring, alpha=alpha, beta=beta, tau=tau, seed=seed, lr=lr, tokens=steps * B * T,
-               extra_watch=ts.extras("watch"), extra_phone=ts.extras("phone"),
+    res = dict(brain=brain, wiring=wiring, alpha=alpha, beta=beta, tau=tau, seed=seed, wiring_seed=wseed, lr=lr, tokens=steps * B * T,
+               extra_watch=ts.extras("watch"), extra_phone=ts.extras("phone"), reply_only=reply_only,
                batch=B, seq=T, params_watch=npw, params_phone=npp, eval_windows=n_win, curve=curve,
                seconds=time.time() - t0, sets={})
     for sname, v in vals.items():
@@ -218,6 +249,9 @@ def run(a):
         d = per_byte(w, p, gate, v, T, nw, dev)
         res["sets"][sname] = dict(windows=nw, watch_bpb=float(d["w"].mean()), phone_bpb=float(d["p"].mean()),
                                   cascade=cascade(d), speculative=speculative(d["agree"]))
+        if d["r"].any():                                               # dialogue sets: bits/byte on the reply bytes
+            res["sets"][sname].update(watch_reply_bpb=float(d["w"][d["r"]].mean()), phone_reply_bpb=float(d["p"][d["r"]].mean()),
+                                      reply_share=float(d["r"].mean()))
         r = res["sets"][sname]
         log(f"FINAL {sname}: watch {r['watch_bpb']:.4f} phone {r['phone_bpb']:.4f} bits/byte; cascade@20% gate "
             f"{r['cascade']['gate']['0.2']:.4f} random {r['cascade']['random']['0.2']:.4f} oracle "

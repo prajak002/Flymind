@@ -69,7 +69,7 @@ def load(a, run, size):
     res = json.load(open(os.path.join(run, "result.json")))
     ts.set_extra({"set_watch": ";".join(f"{k}={v}" for k, v in (res.get("extra_watch") or {}).items()),
                   "set_phone": ";".join(f"{k}={v}" for k, v in (res.get("extra_phone") or {}).items())})
-    m, _ = ts.build(a, "tf" if res.get("brain") == "tf" else res.get("wiring", "real"), size, int(res.get("seed", 1)))
+    m, _ = ts.build(a, "tf" if res.get("brain") == "tf" else res.get("wiring", "real"), size, int(res.get("wiring_seed", res.get("seed", 1))))
     m.load_state_dict(torch.load(os.path.join(run, size + ".pt"), map_location="cpu"))
     m.ckpt = False
     return m.eval(), res
