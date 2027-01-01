@@ -10,8 +10,8 @@ android {
         applicationId = "ai.flymind.chat"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 3
+        versionName = "0.3"
         ndk { abiFilters += listOf("arm64-v8a") }                 // phones; add "x86_64" for an emulator
     }
     sourceSets["main"].assets.srcDirs("../assets/chat")          // scripts/chat_export.py: <size>.pte, <size>.json
